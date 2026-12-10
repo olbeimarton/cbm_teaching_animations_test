@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sequencing depth vs breadth of coverage</title>
+<style>
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5;--bad:#dc2626;--good:#16a34a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.embed header{display:none}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+label{font-size:14px;display:flex;gap:6px;align-items:center}
+input[type=range]{accent-color:var(--accent);width:140px}
+output{font-family:ui-monospace,Menlo,monospace;font-weight:700;color:var(--accent);min-width:3.5em;display:inline-block}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,1fr)}}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.stat .v{font-size:24px;font-weight:800;color:var(--accent);font-family:ui-monospace,Menlo,monospace}
+.stat .k{font-size:13px;font-weight:600}
+.stat small{display:block;color:var(--muted);font-size:12px;line-height:1.3}
+.notes{font-size:14px;margin:10px 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Depth vs breadth of coverage</h1><p>Depth is <i>vertical</i> (how many reads pile up). Breadth is <i>horizontal</i> (how much of the genome is touched at all).</p></header>
+<div class="stage"><svg id="svg" viewBox="0 0 960 400" role="img" aria-label="Read pileup with depth profile"></svg></div>
+<div class="controls">
+ <button id="add1" class="primary">+10 reads</button><button id="add2">+100 reads</button><button id="auto">▶ Sequence</button><button id="reset">Reset</button>
+ <label>Read length <input type="range" id="len" min="20" max="300" step="10" value="100"><output id="o-len"></output></label>
+ <label><input type="checkbox" id="rep" checked> Repeat region (reads there are hard to map)</label>
+</div>
+<div class="stats">
+ <div class="stat"><div class="k">Reads</div><div class="v" id="s-n">0</div><small>N</small></div>
+ <div class="stat"><div class="k">Mean depth</div><div class="v" id="s-d">0×</div><small>N × read length ÷ genome length</small></div>
+ <div class="stat"><div class="k">Breadth (≥1×)</div><div class="v" id="s-b">0%</div><small>expected if uniform: <span id="s-e">0%</span> (1 − e<sup>−depth</sup>)</small></div>
+ <div class="stat"><div class="k">Breadth (≥10×)</div><div class="v" id="s-b10">0%</div><small>positions confident enough for variant calling</small></div>
+</div>
+<p class="notes">Try it: with 100 bp reads, how many reads until breadth passes 99%? Notice that even at a mean depth of 10× some positions are still at 0×, because reads land at random. The grey repeat region stays thin however many reads you add. Gaps (0×) are marked in red under the genome.</p>
+</div>
+<script>
+const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
+if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+const G=2000,X0=60,X1=920,sx=p=>X0+p/G*(X1-X0),REP=[1200,1450];
+let reads=[],timer=null,lost=0;
+function addReads(k){const L=+$('len').value;for(let i=0;i<k;i++){const s=Math.floor(Math.random()*(G-L+1));
+  if($('rep').checked&&s+L>REP[0]&&s<REP[1]){const ov=(Math.min(s+L,REP[1])-Math.max(s,REP[0]))/L;if(Math.random()<ov*0.9){lost++;continue}}
+  reads.push([s,s+L])}draw()}
+function draw(){const svg=$('svg');svg.replaceChildren();const depth=new Uint16Array(G);reads.forEach(([a,b])=>{for(let p=a;p<b;p++)depth[p]++});
+ let maxD=Math.max(10,...depth);const DY0=150,DH=110,sy=d=>DY0-d/maxD*DH;
+ // depth profile
+ el('text',{x:X0,y:22,'font-size':13,'font-weight':700,fill:'#334155',text:'Depth at each position'},svg);
+ let d=`M${sx(0)},${DY0}`;for(let p=0;p<G;p+=4){let m=0;for(let q=p;q<p+4;q++)m=Math.max(m,depth[q]);d+=`L${sx(p).toFixed(1)},${sy(m).toFixed(1)}L${sx(p+4).toFixed(1)},${sy(m).toFixed(1)}`}d+=`L${sx(G)},${DY0}Z`;
+ if($('rep').checked)el('rect',{x:sx(REP[0]),y:28,width:sx(REP[1])-sx(REP[0]),height:360,fill:'#94a3b8','fill-opacity':.18},svg);
+ el('path',{d,fill:'#4f46e5','fill-opacity':.35,stroke:'#4f46e5','stroke-width':1},svg);
+ el('line',{x1:X0,y1:DY0,x2:X1,y2:DY0,stroke:'#9ca3af'},svg);
+ const N=reads.length,L=+$('len').value,mean=reads.reduce((s,[a,b])=>s+b-a,0)/G;
+ if(mean>0){el('line',{x1:X0,y1:sy(mean),x2:X1,y2:sy(mean),stroke:'#dc2626','stroke-dasharray':'5 4'},svg);el('text',{x:X1,y:sy(mean)-5,'text-anchor':'end','font-size':11,'font-weight':700,fill:'#dc2626',text:`mean depth ${mean.toFixed(1)}×`},svg)}
+ el('text',{x:X0-6,y:sy(maxD)+4,'text-anchor':'end','font-size':10,fill:'#6b7280',text:maxD+'×'},svg);el('text',{x:X0-6,y:DY0+4,'text-anchor':'end','font-size':10,fill:'#6b7280',text:'0×'},svg);
+ // genome bar + gaps
+ const GY=172;el('rect',{x:X0,y:GY,width:X1-X0,height:12,rx:3,fill:'#334155'},svg);
+ el('text',{x:X0,y:GY+28,'font-size':11,fill:'#6b7280',text:`reference genome (${G.toLocaleString()} positions)`},svg);
+ if($('rep').checked)el('text',{x:sx((REP[0]+REP[1])/2),y:GY+28,'text-anchor':'middle','font-size':11,'font-weight':600,fill:'#475569',text:'repeat: low mappability'},svg);
+ let run=-1;for(let p=0;p<=G;p++){const z=p<G&&depth[p]===0;if(z&&run<0)run=p;if(!z&&run>=0){el('rect',{x:sx(run),y:GY,width:Math.max(1,sx(p)-sx(run)),height:12,fill:'#dc2626'},svg);run=-1}}
+ // pileup
+ const rows=[],PY=212,RH=5,MAXR=34;let hidden=0;const sorted=[...reads].sort((a,b)=>a[0]-b[0]);
+ sorted.forEach(([a,b])=>{let r=rows.findIndex(e=>e<a);if(r<0){r=rows.length;rows.push(0)}rows[r]=b;if(r>=MAXR){hidden++;return}
+  el('rect',{x:sx(a),y:PY+r*RH,width:Math.max(1,sx(b)-sx(a)-1),height:RH-1.5,fill:'#64748b'},svg)});
+ el('text',{x:X0,y:PY-6,'font-size':11,fill:'#6b7280',text:'aligned reads (pileup)'+(hidden?` · ${hidden} more reads not drawn`:'')},svg);
+ const cov1=depth.filter(x=>x>=1).length/G,cov10=depth.filter(x=>x>=10).length/G;
+ $('s-n').textContent=N.toLocaleString();$('s-d').textContent=mean.toFixed(1)+'×';$('s-b').textContent=(cov1*100).toFixed(1)+'%';$('s-b10').textContent=(cov10*100).toFixed(1)+'%';
+ $('s-e').textContent=((1-Math.exp(-mean))*100).toFixed(1)+'%';$('o-len').textContent=L+' bp'}
+$('add1').onclick=()=>addReads(10);$('add2').onclick=()=>addReads(100);
+$('reset').onclick=()=>{reads=[];lost=0;stopAuto();draw()};
+function stopAuto(){clearInterval(timer);timer=null;$('auto').textContent='▶ Sequence'}
+$('auto').onclick=()=>{if(timer)return stopAuto();$('auto').textContent='❚❚ Pause';timer=setInterval(()=>{addReads(4);if(reads.length>3000)stopAuto()},60)};
+$('len').oninput=draw;$('rep').onchange=draw;
+draw();
+</script>
+</body>
+</html>

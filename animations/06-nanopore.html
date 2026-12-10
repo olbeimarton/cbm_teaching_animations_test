@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oxford Nanopore: reading DNA from an electrical current</title>
+<style>
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5;--hi:#f59e0b;--bad:#dc2626;--good:#16a34a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.embed header{display:none}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dots{display:flex;gap:6px;margin-left:auto}
+.dot{width:12px;height:12px;padding:0;border-radius:50%;background:var(--line);border:none}
+.dot.on{background:var(--accent)}
+#cap{min-height:6.2em;margin-top:8px}
+#cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#cap h2{font-size:17px;margin:0 0 2px}
+#cap p{margin:0}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Long reads: Oxford Nanopore sequencing</h1><p>The DNA molecule itself changes the current through a nanopore. No fluorescence or amplification needed.</p></header>
+<div class="stage"><svg id="svg" viewBox="0 0 960 420" role="img" aria-label="DNA strand passing through a nanopore with the current trace"></svg></div>
+<div class="controls"><button id="prev">◀ Back</button><button id="play" class="primary">▶ Play</button><button id="next">Next ▶</button><button id="replay" title="Replay this step" aria-label="Replay this step">↻</button><div id="dots" class="dots"></div></div>
+<div id="cap" aria-live="polite"></div>
+</div>
+<script>
+/* ---------- tiny animation engine (shared by all explainers) ---------- */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let GEN=0;const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function tween(ms,fn,delay=0){const g=GEN;return new Promise(res=>{let s=null;function f(now){if(g!==GEN)return;if(s===null)s=now+delay;let t=REDUCED?1:(now-s)/ms;if(t<0)return requestAnimationFrame(f);t=Math.min(1,t);fn(ease(t),t);t<1?requestAnimationFrame(f):res(true)}requestAnimationFrame(f)})}
+const sleep=ms=>tween(ms,()=>{});
+function fade(n,ms=500,d=0){n.style.opacity=0;return tween(ms,t=>n.style.opacity=t,d)}
+function grow(p,ms=700,d=0){const L=p.getTotalLength(),m=p.getAttribute('marker-end');p.removeAttribute('marker-end');p.style.strokeDasharray=L;p.style.strokeDashoffset=L;return tween(ms,t=>p.style.strokeDashoffset=L*(1-t),d).then(ok=>{if(ok){p.style.strokeDasharray='';if(m)p.setAttribute('marker-end',m)}return ok})}
+function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots=$('dots'),play=$('play');
+ steps.forEach((s,k)=>{const d=document.createElement('button');d.className='dot';d.title=s.title;d.setAttribute('aria-label','Step '+(k+1)+': '+s.title);d.onclick=()=>{stop();go(k)};dots.appendChild(d)});
+ function go(k){i=Math.max(0,Math.min(steps.length-1,k));GEN++;clearTimeout(timer);const s=steps[i];
+  $('cap').innerHTML=`<div class="stepno">Step ${i+1} of ${steps.length}</div><h2>${s.title}</h2><p>${s.text}</p>`;
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));$('prev').disabled=i===0;$('next').disabled=i===steps.length-1;
+  draw(i,s);if(playing)timer=setTimeout(()=>i<steps.length-1?go(i+1):stop(),s.dur||dur)}
+ function stop(){playing=false;clearTimeout(timer);play.textContent='▶ Play'}
+ play.onclick=()=>{if(playing)return stop();playing=true;play.textContent='❚❚ Pause';go(i===steps.length-1?0:i)};
+ $('prev').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('replay').onclick=()=>go(i);
+ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+ go(0);return{go,stop}}
+/* ---------------------------------------------------------------------- */
+
+const svg=$('svg');
+const BC={A:'#16a34a',C:'#2563eb',G:'#f59e0b',T:'#dc2626'};
+const SEQ='GATTACAGCGTACCGGATGCATTCAGCTAG',MODI=13; // C13 sits in a CpG and is methylated
+const PX=240,RY=225,SP=16;
+const TX0=500,TX1=930,DX=13.5,sy=pA=>340-pA*1.15;
+function level(k){if(k<0||k>=SEQ.length)return 200;let h=0;for(let j=-2;j<=2;j++){const c=SEQ[k+j]||'A';h=h*7+c.charCodeAt(0)*(j+4)}return 62+(h%55)+(k===MODI?18:0)}
+let seed=5;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+
+function scene(){svg.replaceChildren();
+ el('text',{x:60,y:40,'font-size':13,'font-weight':700,fill:'#6b7280',text:'cis  (−)'},svg);el('text',{x:60,y:400,'font-size':13,'font-weight':700,fill:'#6b7280',text:'trans  (+)'},svg);
+ for(const [x,w] of [[40,PX-15-40],[PX+15,440-PX-15]]){el('rect',{x,y:RY-18,width:w,height:36,fill:'#fde68a'},svg);
+  for(let xx=x+6;xx<x+w;xx+=12){el('circle',{cx:xx,cy:RY-15,r:4,fill:'#f59e0b'},svg);el('circle',{cx:xx,cy:RY+15,r:4,fill:'#f59e0b'},svg)}}
+ el('text',{x:60,y:RY-26,'font-size':11,fill:'#92400e',text:'membrane'},svg);
+ el('rect',{x:PX-30,y:RY-30,width:18,height:60,rx:7,fill:'#60a5fa'},svg);el('rect',{x:PX+12,y:RY-30,width:18,height:60,rx:7,fill:'#60a5fa'},svg);
+ el('text',{x:PX+38,y:RY+44,'font-size':11,fill:'#1d4ed8',text:'nanopore protein'},svg);
+ // trace axes
+ el('line',{x1:TX0,y1:sy(0),x2:TX1,y2:sy(0),stroke:'#9ca3af'},svg);el('line',{x1:TX0,y1:sy(0),x2:TX0,y2:sy(230),stroke:'#9ca3af'},svg);
+ for(const v of [0,100,200]){el('text',{x:TX0-6,y:sy(v)+4,'text-anchor':'end','font-size':10,fill:'#6b7280',text:v},svg)}
+ el('text',{x:TX0-36,y:sy(115),'text-anchor':'middle','font-size':11,fill:'#6b7280',transform:`rotate(-90 ${TX0-36} ${sy(115)})`,text:'current (pA)'},svg);
+ el('text',{x:(TX0+TX1)/2,y:sy(0)+18,'text-anchor':'middle','font-size':11,fill:'#6b7280',text:'time →'},svg)}
+
+function ions(ms){const g=el('g',{},svg);const ps=Array.from({length:14},(_,k)=>({o:k/14,x:PX+(k%3-1)*5,c:el('circle',{r:3,fill:'#0ea5e9'},g)}));
+ return tween(ms,(e,t)=>ps.forEach(p=>{const u=(p.o+t*6)%1;p.c.setAttribute('cx',p.x);p.c.setAttribute('cy',60+u*320);p.c.setAttribute('opacity',Math.min(1,Math.min(u,1-u)*6))}))}
+
+async function runStrand({calls=false,mod=false,ms=7600}={}){seed=5;
+ const motor=el('ellipse',{cx:PX,cy:RY-48,rx:34,ry:16,fill:'#a78bfa'},svg);el('text',{x:PX,y:RY-44,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#fff',text:'motor'},svg);
+ const g=el('g',{},svg);svg.insertBefore(g,motor);
+ const beads=SEQ.split('').map((b,k)=>{const bg=el('g',{},g);el('circle',{r:7,fill:BC[b],stroke:k===MODI&&mod?'#f59e0b':'#fff','stroke-width':k===MODI&&mod?3:1},bg);
+  el('text',{y:3,'text-anchor':'middle','font-size':8,'font-weight':700,fill:'#fff',text:b},bg);if(k===MODI&&mod)el('text',{x:-10,y:-8,'font-size':10,'font-weight':800,fill:'#b45309',text:'m'},bg);return bg});
+ const place=pos=>beads.forEach((b,k)=>{let y=RY+(pos-k)*SP,x=PX;
+  if(y<RY-60){const d=RY-60-y;x=PX+d*.55;y=RY-60-d*.8}else if(y>RY+70){const d=y-RY-70;x=PX-d*.5;y=RY+70+d*.85}
+  b.setAttribute('transform',`translate(${x},${y})`);b.style.display=(y<20||y>395||x<45)?'none':''});
+ const trace=el('path',{fill:'none',stroke:'#334155','stroke-width':1.6},svg);
+ const mark=el('rect',{x:PX-14,y:RY-8,width:28,height:16,rx:4,fill:'none',stroke:'#4f46e5','stroke-width':2,'stroke-dasharray':'3 2'},svg);
+ let d=`M${TX0},${sy(200)}`,x=TX0;for(let j=0;j<3;j++){x+=DX/2;d+=`L${x},${sy(200+(rnd()-.5)*8)}`}
+ const callsG=el('g',{},svg);let last=-99;
+ const start=-5,end=SEQ.length+2;
+ return tween(ms,(e,t)=>{const pos=start+(end-start)*t;place(pos);
+  const k=Math.round(pos);if(k!==last&&k>=0&&k<SEQ.length&&k>last){for(let kk=Math.max(0,last+1);kk<=k;kk++){
+    const L=level(kk);const x0=x;for(let j=0;j<5;j++){x+=DX/5;d+=`L${x.toFixed(1)},${sy(L+(rnd()-.5)*7).toFixed(1)}`}trace.setAttribute('d',d);
+    if(calls){const isM=kk===MODI&&mod;const tt=el('text',{x:x0+DX/2,y:sy(0)+38,'text-anchor':'middle','font-size':12,'font-weight':800,fill:isM?'#b45309':BC[SEQ[kk]],text:SEQ[kk]},callsG);if(isM)el('text',{x:x0+DX/2,y:sy(0)+50,'text-anchor':'middle','font-size':8,'font-weight':800,fill:'#b45309',text:'5mC'},callsG)}
+    if(kk===MODI&&mod){const lab=el('g',{},svg);el('line',{x1:x0+DX/2,y1:sy(L)-6,x2:x0+DX/2+30,y2:sy(L)-46,stroke:'#b45309','stroke-width':1.5},lab);
+     el('text',{x:x0+DX/2+34,y:sy(L)-50,'font-size':12,'font-weight':700,fill:'#b45309',text:'methylated C shifts the current'},lab)}}last=k}
+  },0)}
+
+const steps=[
+{title:'An open pore carries a steady current',text:'A protein nanopore sits in an electrically resistant membrane. A voltage across the membrane drives ions through the pore, giving a steady <b>open-pore current</b>.',
+ async run(){scene();const tr=el('path',{d:`M${TX0},${sy(200)} L${TX1-150},${sy(200)}`,stroke:'#334155','stroke-width':1.6,fill:'none'},svg);
+  el('text',{x:TX1-140,y:sy(200)+4,'font-size':11,fill:'#334155',text:'open pore'},svg);grow(tr,4000);ions(6000)}},
+{title:'DNA ratchets through the pore',text:'A <b>motor protein</b> feeds a single DNA strand through the pore one base at a time. The few bases inside the narrowest part of the pore (the dashed box) partially block the ion flow, and each combination produces a characteristic <b>current level</b>.',dur:9000,
+ async run(){scene();await runStrand()}},
+{title:'Basecalling: from squiggle to sequence',text:'A neural-network <b>basecaller</b> translates the raw current trace (the "squiggle") into a sequence of bases. Raw signal is stored in <b>FAST5</b> or the newer <b>POD5</b> files; basecalled reads go into FASTQ.',dur:9000,
+ async run(){scene();el('text',{x:(TX0+TX1)/2,y:30,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#4f46e5',text:'basecaller output ↓ under the trace'},svg);await runStrand({calls:true})}},
+{title:'Modified bases come for free',text:'Because the native molecule is read directly (no amplification), chemical modifications such as <b>5-methylcytosine</b> change the current too. One run can report both the sequence and its <b>methylation</b>, an epigenetic layer.',dur:9000,
+ async run(){scene();await runStrand({calls:true,mod:true})}},
+{title:'Read lengths compared',text:'A nanopore read lasts as long as the molecule does: tens of kilobases routinely, sometimes more than a million bases. PacBio HiFi gives ~15–25 kb reads with very high accuracy. Illumina reads are 50–300 bp. Long reads span repeats and structural variants; short reads win on throughput and cost per base. The MinION device is the size of a USB stick, so sequencing can happen in the field.',dur:10000,
+ async run(){svg.replaceChildren();const X0=200,X1=900,lx=v=>X0+(Math.log10(v)-1)/5*(X1-X0);
+  el('text',{x:480,y:40,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#334155',text:'Typical read length (log scale)'},svg);
+  el('line',{x1:X0,y1:330,x2:X1,y2:330,stroke:'#9ca3af'},svg);
+  [[10,'10 bp'],[100,'100'],[1e3,'1 kb'],[1e4,'10 kb'],[1e5,'100 kb'],[1e6,'1 Mb']].forEach(([v,t])=>{el('line',{x1:lx(v),y1:330,x2:lx(v),y2:80,stroke:'#e5e7eb'},svg);el('text',{x:lx(v),y:350,'text-anchor':'middle','font-size':12,fill:'#6b7280',text:t},svg)});
+  const rows=[['Illumina (short read)',50,300,'#2563eb'],['Sanger',500,1000,'#64748b'],['PacBio HiFi',15000,25000,'#16a34a'],['Oxford Nanopore',10000,1e6,'#a855f7']];
+  rows.forEach(([n,a,b,c],k)=>{const y=100+k*55;el('text',{x:X0-10,y:y+15,'text-anchor':'end','font-size':13,'font-weight':600,text:n},svg);
+   const r=el('rect',{x:lx(a),y,width:0,height:22,rx:6,fill:c},svg);tween(900,t=>r.setAttribute('width',(lx(b)-lx(a))*t),k*300)})}}];
+player(steps,(i,s)=>s.run(),{dur:8000});
+</script>
+</body>
+</html>
