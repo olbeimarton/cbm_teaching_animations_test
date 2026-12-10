@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Illumina sequencing by synthesis</title>
+<style>
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5;--hi:#f59e0b;--bad:#dc2626;--good:#16a34a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.embed header{display:none}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dots{display:flex;gap:6px;margin-left:auto}
+.dot{width:12px;height:12px;padding:0;border-radius:50%;background:var(--line);border:none}
+.dot.on{background:var(--accent)}
+#cap{min-height:6.2em;margin-top:8px}
+#cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#cap h2{font-size:17px;margin:0 0 2px}
+#cap p{margin:0}
+.mono{font-family:ui-monospace,Menlo,monospace}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Short reads: Illumina sequencing by synthesis</h1><p>From genomic DNA to billions of 50–300 bp reads, in seven steps.</p></header>
+<div class="stage"><svg id="svg" viewBox="0 0 960 420" role="img" aria-label="Illumina sequencing by synthesis workflow"></svg></div>
+<div class="controls"><button id="prev">◀ Back</button><button id="play" class="primary">▶ Play</button><button id="next">Next ▶</button><button id="replay" title="Replay this step" aria-label="Replay this step">↻</button><div id="dots" class="dots"></div></div>
+<div id="cap" aria-live="polite"></div>
+</div>
+<script>
+/* ---------- tiny animation engine (shared by all explainers) ---------- */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let GEN=0;const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function tween(ms,fn,delay=0){const g=GEN;return new Promise(res=>{let s=null;function f(now){if(g!==GEN)return;if(s===null)s=now+delay;let t=REDUCED?1:(now-s)/ms;if(t<0)return requestAnimationFrame(f);t=Math.min(1,t);fn(ease(t),t);t<1?requestAnimationFrame(f):res(true)}requestAnimationFrame(f)})}
+const sleep=ms=>tween(ms,()=>{});
+function fade(n,ms=500,d=0){n.style.opacity=0;return tween(ms,t=>n.style.opacity=t,d)}
+function grow(p,ms=700,d=0){const L=p.getTotalLength(),m=p.getAttribute('marker-end');p.removeAttribute('marker-end');p.style.strokeDasharray=L;p.style.strokeDashoffset=L;return tween(ms,t=>p.style.strokeDashoffset=L*(1-t),d).then(ok=>{if(ok){p.style.strokeDasharray='';if(m)p.setAttribute('marker-end',m)}return ok})}
+function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots=$('dots'),play=$('play');
+ steps.forEach((s,k)=>{const d=document.createElement('button');d.className='dot';d.title=s.title;d.setAttribute('aria-label','Step '+(k+1)+': '+s.title);d.onclick=()=>{stop();go(k)};dots.appendChild(d)});
+ function go(k){i=Math.max(0,Math.min(steps.length-1,k));GEN++;clearTimeout(timer);const s=steps[i];
+  $('cap').innerHTML=`<div class="stepno">Step ${i+1} of ${steps.length}</div><h2>${s.title}</h2><p>${s.text}</p>`;
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));$('prev').disabled=i===0;$('next').disabled=i===steps.length-1;
+  draw(i,s);if(playing)timer=setTimeout(()=>i<steps.length-1?go(i+1):stop(),s.dur||dur)}
+ function stop(){playing=false;clearTimeout(timer);play.textContent='▶ Play'}
+ play.onclick=()=>{if(playing)return stop();playing=true;play.textContent='❚❚ Pause';go(i===steps.length-1?0:i)};
+ $('prev').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('replay').onclick=()=>go(i);
+ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+ go(0);return{go,stop}}
+/* ---------------------------------------------------------------------- */
+
+const svg=$('svg');
+const BC={A:'#16a34a',C:'#2563eb',G:'#f59e0b',T:'#dc2626'},COMP={A:'T',T:'A',C:'G',G:'C'};
+const P5='#fb923c',P7='#a855f7';
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;const rbase=()=>'ACGT'[Math.floor(rnd()*4)];
+
+function ds(x,y,len,g){const gg=el('g',{},g||svg);el('line',{x1:x,y1:y-6,x2:x+len,y2:y-6,stroke:'#475569','stroke-width':3},gg);el('line',{x1:x,y1:y+6,x2:x+len,y2:y+6,stroke:'#475569','stroke-width':3},gg);
+ for(let k=6;k<len-2;k+=10){const b=rbase();el('line',{x1:x+k,y1:y-5,x2:x+k,y2:y,stroke:BC[b],'stroke-width':3},gg);el('line',{x1:x+k,y1:y,x2:x+k,y2:y+5,stroke:BC[COMP[b]],'stroke-width':3},gg)}return gg}
+function adapter(x,y,col,lab,g){const a=el('g',{},g||svg);el('rect',{x,y:y-9,width:34,height:18,rx:4,fill:col},a);el('text',{x:x+17,y:y+4,'text-anchor':'middle','font-size':10,'font-weight':700,fill:'#fff',text:lab},a);return a}
+function title(t,x=480,y=34){return el('text',{x,y,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#334155',text:t},svg)}
+const SURF=370;
+function flowcell(){const g=el('g',{},svg);el('rect',{x:30,y:SURF,width:900,height:30,rx:4,fill:'#cbd5e1'},g);
+ el('text',{x:480,y:SURF+20,'text-anchor':'middle','font-size':12,fill:'#475569','font-weight':600,text:'flow cell surface'},g);
+ for(let x=44;x<920;x+=16)el('line',{x1:x,y1:SURF,x2:x,y2:SURF-14,stroke:(x/16|0)%2?P5:P7,'stroke-width':3,'stroke-linecap':'round'},g);return g}
+function strand(x,h,g,top=P5,bot=P7,col='#475569'){const s=el('g',{},g||svg);el('line',{x1:x,y1:SURF-14,x2:x,y2:SURF-14-h,stroke:col,'stroke-width':3},s);
+ el('rect',{x:x-4,y:SURF-26,width:8,height:12,fill:bot},s);el('rect',{x:x-4,y:SURF-14-h-2,width:8,height:12,fill:top},s);return s}
+
+const steps=[
+{title:'1 · Library preparation: fragmentation',text:'Genomic DNA is broken into short fragments (typically a few hundred base pairs), physically or enzymatically.',
+ async run(){svg.replaceChildren();seed=7;title('Genomic DNA');const cuts=[80,250,420,600,760,880];const pieces=[];
+  for(let k=0;k<cuts.length-1;k++)pieces.push(ds(cuts[k],180,cuts[k+1]-cuts[k]-2));
+  await sleep(800);for(const c of cuts.slice(1,-1)){const z=el('text',{x:c,y:150,'text-anchor':'middle','font-size':20,text:'✂'},svg);fade(z,200)}
+  await sleep(500);pieces.forEach((p,k)=>tween(900,t=>p.setAttribute('transform',`translate(${(k-2)*28*t},${(k%2?50:-10)*t+40*t}) rotate(${(k%2?4:-3)*t} ${cuts[k]} 180)`)))}},
+{title:'2 · Library preparation: adapters',text:'Short synthetic DNA <b>adapters</b> are ligated to both ends of every fragment. They carry the sequences that bind the flow cell (P5/P7), primer sites, and optional sample <b>index barcodes</b>. Fragments + adapters = the <b>library</b>.',
+ async run(){svg.replaceChildren();seed=11;title('Fragments + adapters = library');const ys=[120,190,260,330],xs=[300,260,330,280],ls=[300,360,250,330];
+  for(let k=0;k<4;k++){ds(xs[k],ys[k],ls[k]);const a=adapter(xs[k]-40,ys[k],P5,'P5'),b=adapter(xs[k]+ls[k]+6,ys[k],P7,'P7');
+   tween(700,t=>{a.setAttribute('transform',`translate(${-120*(1-t)},0)`);b.setAttribute('transform',`translate(${120*(1-t)},0)`)},k*250);fade(a,400,k*250);fade(b,400,k*250)}}},
+{title:'3 · Hybridisation to the flow cell',text:'The library is denatured to single strands and washed over the <b>flow cell</b>, a glass slide coated with a lawn of short oligos complementary to the adapters. Each strand anneals to a matching oligo.',
+ async run(){svg.replaceChildren();flowcell();title('Single-stranded library lands on the flow cell');
+  for(const [k,x] of [[0,236],[1,476],[2,716]]){const s=strand(x,150);tween(1000,t=>s.setAttribute('transform',`translate(0,${-180*(1-t)})`),k*400);fade(s,500,k*400)}}},
+{title:'4 · Bridge amplification → clusters',text:'Each strand bends over and anneals to a neighbouring oligo, forming a <b>bridge</b> that is copied. Repeating this many times turns every single molecule into a <b>clonal cluster</b> of ~1,000 identical copies, bright enough to be imaged.',dur:9000,
+ async run(){svg.replaceChildren();flowcell();title('Bridge amplification');const g=el('g',{},svg);
+  const cnt=el('text',{x:800,y:110,'text-anchor':'middle','font-size':26,'font-weight':800,fill:'#4f46e5',text:'1 copy'},svg);
+  let s=strand(476,150,g);await sleep(500);
+  const arch=el('path',{d:`M476,${SURF-14} C476,${SURF-180} 508,${SURF-180} 508,${SURF-14}`,fill:'none',stroke:'#475569','stroke-width':3},g);
+  s.style.opacity=0;await fade(arch,500);
+  const copy=el('path',{d:`M508,${SURF-14} C508,${SURF-170} 482,${SURF-170} 482,${SURF-14}`,fill:'none',stroke:'#0ea5e9','stroke-width':3},g);if(!await grow(copy,900))return;
+  arch.remove();copy.remove();strand(476,150,g);strand(508,150,g,P7,P5,'#0ea5e9');cnt.textContent='2 copies';await sleep(600);
+  const xs=[];for(let x=380;x<=600;x+=16)if(x!==476&&x!==508)xs.push(x);let n=2;
+  for(const batch of [2,4,8]){const nw=xs.splice(0,batch);nw.forEach((x,k)=>fade(strand(x,150,g,k%2?P5:P7,k%2?P7:P5,k%2?'#475569':'#0ea5e9'),300,k*40));n*=2;cnt.textContent=n+' copies';if(!await sleep(700))return}
+  cnt.textContent='~1,000 copies';fade(el('text',{x:800,y:140,'text-anchor':'middle','font-size':13,fill:'#475569',text:'one clonal cluster'},svg),400);
+  for(const cx of [180,770]){const gg=el('g',{},svg);for(let x=cx-64;x<=cx+64;x+=16)strand(x,150,gg,P5,P7,'#94a3b8');fade(gg,600)}}},
+{title:'5 · One sequencing cycle',text:'All four nucleotides are added at once, each with a different <b>fluorescent dye</b> and a <b>reversible terminator</b> so only one base is added per cycle. A laser excites the dyes and a camera records the colour. Then dye and terminator are cleaved off, and the next cycle begins.',dur:12000,
+ async run(){svg.replaceChildren();title('Zoom into one strand: one base per cycle');const tpl='TACGGATC',x0=180,dx=72,yt=150,yb=220;
+  tpl.split('').forEach((b,k)=>{el('circle',{cx:x0+k*dx,cy:yt,r:18,fill:'#fff',stroke:BC[b],'stroke-width':3},svg);el('text',{x:x0+k*dx,y:yt+5,'text-anchor':'middle','font-weight':700,text:b},svg)});
+  svg.insertBefore(el('line',{x1:x0-50,y1:yt,x2:x0+7*dx+40,y2:yt,stroke:'#94a3b8','stroke-width':2}),svg.children[1]);
+  el('text',{x:x0-40,y:yt-28,'font-size':12,fill:'#6b7280',text:'template strand'},svg);el('text',{x:x0-40,y:yb+44,'font-size':12,fill:'#6b7280',text:'new strand (read)'},svg);
+  const cyc=el('text',{x:830,y:300,'text-anchor':'middle','font-size':14,'font-weight':700,fill:'#334155',text:''},svg);
+  el('rect',{x:740,y:320,width:180,height:60,rx:8,fill:'#0f172a'},svg);el('text',{x:752,y:314,'font-size':11,fill:'#6b7280',text:'camera image of this cluster'},svg);
+  const read=el('text',{x:180,y:330,'font-size':22,'font-weight':800,'font-family':'ui-monospace,Menlo,monospace',fill:'#4f46e5',text:'read: '},svg);
+  const flash=el('rect',{x:0,y:0,width:960,height:420,fill:'#fff',opacity:0},svg);
+  for(let k=0;k<5;k++){const b=COMP[tpl[k]],x=x0+k*dx;cyc.textContent=`Cycle ${k+1}`;
+   const n=el('g',{transform:`translate(${x},${yb+140})`},svg);el('circle',{cx:0,cy:0,r:18,fill:BC[b]},n);el('text',{x:0,y:5,'text-anchor':'middle','font-weight':700,fill:'#fff',text:b},n);
+   const dye=el('path',{d:'M0,-34 l4,8 9,1 -7,6 2,9 -8,-5 -8,5 2,-9 -7,-6 9,-1z',fill:BC[b],stroke:'#fff'},n);const term=el('rect',{x:14,y:-6,width:10,height:12,fill:'#334155'},n);
+   if(!await tween(700,t=>n.setAttribute('transform',`translate(${x},${yb+140*(1-t)})`)))return;
+   flash.setAttribute('fill',BC[b]);await tween(500,(e,t)=>flash.setAttribute('opacity',.25*Math.sin(t*Math.PI)));
+   const spot=el('circle',{cx:770+k*30,cy:350,r:11,fill:BC[b]},svg);fade(spot,200);read.textContent+=b;
+   if(!await tween(400,t=>{dye.style.opacity=1-t;term.style.opacity=1-t}))return;if(!await sleep(200))return}}},
+{title:'6 · Imaging the whole flow cell',text:'All clusters are sequenced in parallel: every cycle the camera images millions of clusters at once, and each cluster’s colour tells us its next base. Stacking the images cycle by cycle gives one read per cluster.',dur:11000,
+ async run(){svg.replaceChildren();seed=3;title('Top view: one image per cycle',300);
+  el('rect',{x:40,y:55,width:520,height:340,rx:10,fill:'#0f172a'},svg);const cl=[];
+  for(let k=0;k<22;k++){const x=70+rnd()*460,y=80+rnd()*290;const seq=Array.from({length:12},rbase).join('');cl.push({c:el('circle',{cx:x,cy:y,r:13,fill:'#1e293b'},svg),seq})}
+  const show=cl.slice(0,8);const rows=show.map((o,k)=>{el('circle',{cx:600,cy:82+k*38,r:8,fill:'#1e293b',stroke:'#94a3b8'},svg).setAttribute('data-k',k);el('text',{x:615,y:87+k*38,'font-size':12,fill:'#6b7280',text:`#${k+1}`},svg);return el('text',{x:650,y:88+k*38,'font-size':18,'font-weight':700,'font-family':'ui-monospace,Menlo,monospace'},svg)});
+  show.forEach((o,k)=>{const t=el('text',{x:+o.c.getAttribute('cx'),y:+o.c.getAttribute('cy')+4,'text-anchor':'middle','font-size':10,fill:'#fff',text:k+1},svg)});
+  const cyc=el('text',{x:300,y:415,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#334155'},svg);
+  for(let c=0;c<12;c++){cyc.textContent=`cycle ${c+1}`;cl.forEach(o=>o.c.setAttribute('fill',BC[o.seq[c]]));
+   rows.forEach((r,k)=>{const sp=el('tspan',{fill:BC[show[k].seq[c]]},r);sp.textContent=show[k].seq[c]});
+   if(!await tween(550,(e,t)=>cl.forEach(o=>o.c.setAttribute('opacity',.35+.65*Math.sin(Math.min(1,t*1.4)*Math.PI/2)))))return;
+   cl.forEach(o=>o.c.setAttribute('fill','#1e293b'));if(!await sleep(120))return}}},
+{title:'7 · The output: paired-end short reads',text:'Each cluster yields a read of ~50–300 bp with >99.9% per-base accuracy, and a run produces <b>billions</b> of reads. In <b>paired-end</b> mode the fragment is read from both ends (files <span class="mono">_1</span> and <span class="mono">_2</span>), which helps place reads in the genome. Short reads struggle with long repeats and structural variants.',dur:9000,
+ async run(){svg.replaceChildren();seed=21;title('Paired-end sequencing of one fragment');
+  adapter(140,200,P5,'P5');ds(180,200,600);adapter(786,200,P7,'P7');
+  const r1=el('path',{d:'M182,160 L400,160',stroke:'#4f46e5','stroke-width':6,'stroke-linecap':'round',fill:'none','marker-end':'url(#a)'},svg);
+  const d=el('defs',{},svg);const m=el('marker',{id:'a',viewBox:'0 0 10 10',refX:5,refY:5,markerWidth:4,markerHeight:4,orient:'auto'},d);el('path',{d:'M0,0L10,5L0,10z',fill:'#4f46e5'},m);
+  const r2=el('path',{d:'M778,240 L560,240',stroke:'#4f46e5','stroke-width':6,'stroke-linecap':'round',fill:'none','marker-end':'url(#a)'},svg);
+  await grow(r1,800);fade(el('text',{x:290,y:146,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#4f46e5',text:'Read 1 → sample_1.fastq'},svg));
+  await grow(r2,800);fade(el('text',{x:670,y:270,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#4f46e5',text:'sample_2.fastq ← Read 2'},svg));
+  const ins=el('g',{},svg);el('line',{x1:182,y1:300,x2:778,y2:300,stroke:'#6b7280','marker-start':'url(#b)','marker-end':'url(#b)'},ins);
+  const m2=el('marker',{id:'b',viewBox:'0 0 10 10',refX:5,refY:5,markerWidth:6,markerHeight:6,orient:'auto-start-reverse'},d);el('path',{d:'M0,0L10,5L0,10z',fill:'#6b7280'},m2);
+  el('text',{x:480,y:322,'text-anchor':'middle','font-size':12,fill:'#6b7280',text:'insert size known → the two reads must map near each other, in opposite orientation'},ins);fade(ins,600)}}];
+player(steps,(i,s)=>s.run(),{dur:7500});
+</script>
+</body>
+</html>

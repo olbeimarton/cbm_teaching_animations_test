@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Week 1 explainers: Multi-omics and Big Data in Biomedicine</title>
+<style>
+:root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#fff}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 18px 48px}
+h1{font-size:26px;margin:0 0 4px}
+.lead{color:var(--muted);margin:0 0 20px;max-width:70ch}
+h2{font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--accent);margin:28px 0 10px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:14px}
+.card{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--panel);display:flex;flex-direction:column}
+.card h3{margin:0 0 4px;font-size:16px}
+.card h3 a{color:inherit;text-decoration:none}
+.card h3 a:hover{color:var(--accent)}
+.card p{margin:0 0 10px;font-size:14px;color:#374151;flex:1}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.tag{font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:#e0e7ff;color:#3730a3}
+.tag.i{background:#dcfce7;color:#166534}
+.row{display:flex;gap:6px}
+.row a,.row button{font:inherit;font-size:13px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer;text-decoration:none}
+.row a.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.row button.ok{border-color:#16a34a;color:#166534}
+.how{margin-top:30px;border-top:1px solid var(--line);padding-top:10px;font-size:14px}
+.how code,.how pre{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--panel);border-radius:6px}
+.how code{padding:1px 5px}
+.how pre{padding:10px;overflow-x:auto;border:1px solid var(--line)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<h1>Week 1 explainers</h1>
+<p class="lead">Interactive animations for <i>Multi-omics and Big Data in Biomedicine</i>. Each one is a single, self-contained HTML file: no internet connection, libraries or tracking. Use the arrow keys or the buttons to step through; “Copy embed code” gives an iframe snippet for Canvas.</p>
+<div id="sections"></div>
+<div class="how">
+<h2>Embedding</h2>
+<p><b>Canvas:</b> open a Page, switch the editor to <i>HTML view</i> and paste the copied snippet. Canvas strips scripts written directly into pages, so the explainers must be hosted elsewhere (e.g. GitHub Pages) and shown in an iframe. Adding <code>?embed</code> to a URL hides the explainer’s own title, because the Canvas page already has a heading.</p>
+<pre id="example"></pre>
+<p><b>N50 challenge:</b> link to <code>09-n50-l50.html?nx=50</code> to hide the N90/L90 option until students have solved it by hand.</p>
+</div>
+</div>
+<script>
+const A=[
+['Systems view of biomedicine',[
+ ['01-omics-layers.html','Multi-omics: the layers of the cell','Omics layers and their technologies, the central dogma, stability of layers, single-omics vs multi-omics, genome-first vs phenotype-first.',['animation'],660],
+ ['02-histone-code.html','Reading histone marks','Taking H3K36me3 apart piece by piece on a nucleosome, then decoding other marks (H3K4me3, H3K27ac …), with validation.',['animation','interactive'],720],
+ ['03-mofa-factorisation.html','MOFA: matrix factorisation','The cytokine worked example: Y = W × Z, loadings, factor scores, rebuilding Y cell by cell, shared factors across omics layers.',['animation','interactive'],680],
+]],
+['Experimental design',[
+ ['04-power-analysis.html','Power analysis','Sample size, effect size, variance, α and power: fix four, solve for the fifth. Includes multiple-testing α and paired designs.',['interactive'],900],
+]],
+['Sequencing technologies',[
+ ['05-sequencing-by-synthesis.html','Illumina sequencing by synthesis','Library prep, adapters, flow cell, bridge amplification, one cycle up close, flow-cell imaging, paired-end reads.',['animation'],660],
+ ['06-nanopore.html','Oxford Nanopore sequencing','Ionic current through a pore, the squiggle, basecalling, detecting 5mC, read lengths across platforms.',['animation'],680],
+ ['07-long-vs-short-reads.html','Short vs long reads: repeats','Why short reads cannot be placed in repeats (MAPQ 0), why assemblies fragment, and how long reads span repeats.',['animation'],660],
+]],
+['Coverage and assembly quality',[
+ ['08-coverage-depth-breadth.html','Depth vs breadth of coverage','Simulate sequencing: add reads, change read length, watch depth (vertical) and breadth (horizontal) grow, with a hard-to-map repeat.',['interactive'],760],
+ ['09-n50-l50.html','N50 and L50','The 1–8 contig worked example, step by step, then calculate Nx/Lx for any set of contigs.',['animation','interactive'],720],
+]],
+['Data processing',[
+ ['10-fastq-quality-trimming.html','FASTQ, Phred scores and trimming','Four-line FASTQ records, ASCII → Q → error probability, 3′ quality decay, quality and adapter trimming, paired-end sync, MAPQ.',['animation','interactive'],660],
+ ['11-coordinates-bed-gtf.html','BED vs GTF coordinates','1-based closed vs 0-based half-open: select a region, see both encodings, Python/R equivalents and the off-by-one bug.',['interactive'],800],
+ ['12-burrows-wheeler.html','Burrows-Wheeler transform','Rotations, sorting, suffix array, BWT, LF mapping and backward search. Try your own genome and read.',['animation','interactive'],720],
+]]];
+let base='';try{base=/^https?:|^file:/.test(location.protocol)?new URL('.',location.href).href:''}catch(e){}
+const snip=(f,h)=>`<iframe src="${base}${f}?embed" width="100%" height="${h}" style="border:0;max-width:1000px" title="${f.replace('.html','')}" loading="lazy" allowfullscreen></iframe>`;
+const S=document.getElementById('sections');
+A.forEach(([sec,items])=>{const h=document.createElement('h2');h.textContent=sec;S.appendChild(h);const g=document.createElement('div');g.className='grid';
+ items.forEach(([f,t,d,tags,h])=>{const c=document.createElement('div');c.className='card';
+  c.innerHTML=`<h3><a href="${f}">${t}</a></h3><div class="tags">${tags.map(x=>`<span class="tag ${x==='interactive'?'i':''}">${x}</span>`).join('')}</div><p>${d}</p><div class="row"><a class="primary" href="${f}">Open</a><button>Copy embed code</button></div>`;
+  const b=c.querySelector('button');b.onclick=async()=>{try{await navigator.clipboard.writeText(snip(f,h));b.textContent='Copied ✓';b.classList.add('ok')}catch(e){prompt('Copy this snippet:',snip(f,h))}setTimeout(()=>{b.textContent='Copy embed code';b.classList.remove('ok')},2000)};
+  g.appendChild(c)});S.appendChild(g)});
+document.getElementById('example').textContent=snip('05-sequencing-by-synthesis.html',660);
+</script>
+</body>
+</html>

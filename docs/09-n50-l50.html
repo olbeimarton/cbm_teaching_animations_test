@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assembly quality: N50 and L50</title>
+<style>
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5;--hi:#f59e0b;--bad:#dc2626;--good:#16a34a}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.embed header{display:none}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button,input,select{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px}
+button{cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dots{display:flex;gap:6px;margin-left:auto}
+.dot{width:12px;height:12px;padding:0;border-radius:50%;background:var(--line);border:none}
+.dot.on{background:var(--accent)}
+#cap{min-height:6.2em;margin-top:8px}
+#cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#cap h2{font-size:17px;margin:0 0 2px}
+#cap p{margin:0}
+.try{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:8px 10px;border:1px dashed #c7d2fe;border-radius:10px;background:#eef2ff}
+.try input{flex:1;min-width:220px;font-family:ui-monospace,Menlo,monospace}
+.try .lab{font-weight:600;font-size:14px}
+#msg{font-size:13px;color:var(--bad)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Assembly contiguity: N50 and L50</h1><p>Worked example from the notes: eight contigs of length 1, 2, 3 … 8.</p></header>
+<div class="stage"><svg id="svg" viewBox="0 0 960 420" role="img" aria-label="Contigs sorted by length and accumulated to half the assembly"></svg></div>
+<div class="controls"><button id="prev">◀ Back</button><button id="play" class="primary">▶ Play</button><button id="next">Next ▶</button><button id="replay" title="Replay this step" aria-label="Replay this step">↻</button><div id="dots" class="dots"></div></div>
+<div id="cap" aria-live="polite"></div>
+<div class="try"><span class="lab">Your contigs:</span><input id="contigs" value="1, 2, 3, 4, 5, 6, 7, 8" aria-label="Contig lengths, comma separated">
+<select id="x" aria-label="Threshold"><option value="50">N50 / L50</option><option value="10">N10 / L10</option><option value="90">N90 / L90</option></select>
+<button id="run" class="primary">Calculate</button><span id="msg"></span></div>
+</div>
+<script>
+/* ---------- tiny animation engine (shared by all explainers) ---------- */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+const Q=new URLSearchParams(location.search);if(Q.has('embed'))document.body.classList.add('embed');
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let GEN=0;const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function tween(ms,fn,delay=0){const g=GEN;return new Promise(res=>{let s=null;function f(now){if(g!==GEN)return;if(s===null)s=now+delay;let t=REDUCED?1:(now-s)/ms;if(t<0)return requestAnimationFrame(f);t=Math.min(1,t);fn(ease(t),t);t<1?requestAnimationFrame(f):res(true)}requestAnimationFrame(f)})}
+const sleep=ms=>tween(ms,()=>{});
+function fade(n,ms=500,d=0){n.style.opacity=0;return tween(ms,t=>n.style.opacity=t,d)}
+function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots=$('dots'),play=$('play');
+ steps.forEach((s,k)=>{const d=document.createElement('button');d.className='dot';d.title=s.title;d.setAttribute('aria-label','Step '+(k+1)+': '+s.title);d.onclick=()=>{stop();go(k)};dots.appendChild(d)});
+ function go(k){i=Math.max(0,Math.min(steps.length-1,k));GEN++;clearTimeout(timer);const s=steps[i];
+  $('cap').innerHTML=`<div class="stepno">Step ${i+1} of ${steps.length}</div><h2>${s.title}</h2><p>${s.text}</p>`;
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));$('prev').disabled=i===0;$('next').disabled=i===steps.length-1;
+  draw(i,s);if(playing)timer=setTimeout(()=>i<steps.length-1?go(i+1):stop(),s.dur||dur)}
+ function stop(){playing=false;clearTimeout(timer);play.textContent='▶ Play'}
+ play.onclick=()=>{if(playing)return stop();playing=true;play.textContent='❚❚ Pause';go(i===steps.length-1?0:i)};
+ $('prev').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('replay').onclick=()=>go(i);
+ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+ go(0);return{go,stop}}
+/* ---------------------------------------------------------------------- */
+// ?nx=50 locks the threshold to N50 (keeps the N90/L90 challenge for students)
+if(Q.get('nx')==='50'){$('x').innerHTML='<option value="50">N50 / L50</option>'}
+
+const svg=$('svg');
+const PAL=['#4f46e5','#0ea5e9','#10b981','#f59e0b','#ef4444','#8b5cf6','#14b8a6','#f97316','#64748b','#ec4899'];
+const X0=110,X1=900;
+function layout(lens){const n=lens.length,max=Math.max(...lens),rh=Math.min(28,230/n),sc=(X1-X0-200)/max;
+ return{n,max,rh,gap:Math.min(6,rh*.25),sc,tot:lens.reduce((a,b)=>a+b,0)}}
+function bars(lens,order,{y0=40,label=true}={}){const Lo=layout(lens),g=el('g',{},svg),B=[];
+ order.forEach((idx,r)=>{const len=lens[idx],y=y0+r*Lo.rh;const b=el('g',{transform:`translate(0,${y})`},g);
+  el('rect',{x:X0,y:0,width:len*Lo.sc,height:Lo.rh-Lo.gap,rx:4,fill:PAL[idx%PAL.length]},b);
+  if(label)el('text',{x:X0+len*Lo.sc+6,y:(Lo.rh-Lo.gap)/2+4,'font-size':Math.min(13,Lo.rh*.6),'font-weight':600,text:len},b);B[idx]=b});return{g,B,Lo}}
+const stat=(lens,x)=>{const s=[...lens].sort((a,b)=>b-a),tot=s.reduce((a,b)=>a+b,0);let c=0;for(let k=0;k<s.length;k++){c+=s[k];if(c>=tot*x/100)return{N:s[k],L:k+1,s,tot,cum:c}}};
+
+function cumBar(lens,x,upto,{y=330,anim=false,mark=true}={}){const st=stat(lens,x),sc=(X1-X0)/st.tot,g=el('g',{},svg);
+ el('rect',{x:X0,y,width:X1-X0,height:30,rx:5,fill:'#fff',stroke:'#cbd5e1'},g);
+ el('text',{x:X0-8,y:y+20,'text-anchor':'end','font-size':12,'font-weight':600,fill:'#475569',text:'assembly'},g);
+ el('text',{x:X1,y:y+48,'text-anchor':'end','font-size':12,fill:'#6b7280',text:`total = ${st.tot}`},g);
+ const hx=X0+(X1-X0)*x/100;
+ if(mark){el('line',{x1:hx,y1:y-12,x2:hx,y2:y+42,stroke:'#dc2626','stroke-width':2,'stroke-dasharray':'5 3'},g);
+  el('text',{x:hx,y:y-16,'text-anchor':'middle','font-size':12,'font-weight':700,fill:'#dc2626',text:`${x}% = ${+(st.tot*x/100).toFixed(2)}`},g)}
+ let acc=0;const segs=[];
+ for(let k=0;k<Math.min(upto,st.s.length);k++){const len=st.s[k];const r=el('rect',{x:X0+acc*sc,y:y+2,width:anim?0:len*sc,height:26,fill:PAL[segIdx(lens,k)%PAL.length],stroke:'#fff'},g);
+  segs.push({r,len,x:X0+acc*sc});acc+=len}
+ return{g,st,sc,segs}}
+function segIdx(lens,k){const order=lens.map((l,i)=>[l,i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]);return order[k][1]}
+function sortedOrder(lens){return lens.map((l,i)=>[l,i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(p=>p[1])}
+
+const DEF=[1,2,3,4,5,6,7,8];let LENS=DEF,X=50;
+const shuffled=[4,1,7,2,5,0,6,3];
+async function accumulate(lens,x){const st=stat(lens,x);const ord=sortedOrder(lens);const bb=bars(lens,ord);
+ const c=cumBar(lens,x,lens.length,{anim:true});const info=el('text',{x:480,y:300,'text-anchor':'middle','font-size':15,'font-weight':700,fill:'#334155'},svg);
+ let acc=0;for(let k=0;k<ord.length;k++){const s=c.segs[k],len=s.len;acc+=len;
+  bb.B[ord[k]].querySelector('rect').setAttribute('stroke','#1f2937');bb.B[ord[k]].querySelector('rect').setAttribute('stroke-width',2);
+  if(!await tween(500,t=>s.r.setAttribute('width',len*c.sc*t)))return null;
+  info.textContent=`${st.s.slice(0,k+1).join(' + ')} = ${acc}  (${(acc/st.tot*100).toFixed(1)}% of ${st.tot})`+(k+1===st.L?'  ✓ reached '+x+'%':'  not enough yet');
+  info.setAttribute('fill',k+1===st.L?'#15803d':'#334155');
+  if(k+1===st.L){c.segs.slice(0,k+1).forEach(z=>z.r.setAttribute('stroke','#15803d'));return{st,bb,c,ord}}
+  if(!await sleep(700))return null}
+ return{st,bb,c,ord}}
+function badge(x,y,t,col){const g=el('g',{},svg);const w=t.length*9+24;el('rect',{x:x-w/2,y:y-20,width:w,height:30,rx:15,fill:col},g);el('text',{x,y:y,'text-anchor':'middle','font-size':15,'font-weight':800,fill:'#fff',text:t},g);fade(g,400);return g}
+
+const steps=[
+{title:'An assembly is a set of contigs',text:'A de novo assembly produces <b>contigs</b>: stretches of continuous sequence built from overlapping reads. Here are eight contigs of lengths 1 to 8, in the order the assembler happened to output them. Fewer, longer contigs mean a more contiguous assembly.',
+ async run(){svg.replaceChildren();const b=bars(DEF,shuffled);b.g.querySelectorAll(':scope>g').forEach((g,k)=>fade(g,300,k*120))}},
+{title:'Sort from longest to shortest',text:'Both N50 and L50 start the same way: sort contigs by length, <b>longest first</b>. The total assembly length is 1 + 2 + … + 8 = <b>36</b>.',
+ async run(){svg.replaceChildren();const b=bars(DEF,shuffled);const Lo=b.Lo;const ord=sortedOrder(DEF);
+  await sleep(400);ord.forEach((idx,r)=>{const from=shuffled.indexOf(idx);tween(900,t=>b.B[idx].setAttribute('transform',`translate(0,${40+(from+(r-from)*t)*Lo.rh})`))});
+  await sleep(1000);fade(el('text',{x:X1-150,y:120,'font-size':18,'font-weight':800,fill:'#334155',text:'total = 36'},svg))}},
+{title:'Find half of the assembly',text:'Lay the sorted contigs end to end. Half of the total length is 36 / 2 = <b>18</b>: that is the target the contigs must reach.',
+ async run(){svg.replaceChildren();bars(DEF,sortedOrder(DEF));const c=cumBar(DEF,50,0);fade(c.g,500)}},
+{title:'Add contigs until you pass 50%',text:'8 → 8/36 = 22%, not enough. 8 + 7 = 15 → 41%, not enough. 8 + 7 + 6 = 21 → 58%: we have passed half of the assembly.',dur:9000,
+ async run(){svg.replaceChildren();await accumulate(DEF,50)}},
+{title:'N50 = 6, L50 = 3',text:'<b>N50</b> is the length of the contig that took us past 50%: <b>6</b>. Half of the assembly sits in contigs of length 6 or longer. <b>L50</b> is <i>how many</i> contigs that took: <b>3</b>. Higher N50 and lower L50 mean a more contiguous assembly. Challenge from the notes: work out N90 and L90 by hand before you try them below.',dur:9000,
+ async run(){svg.replaceChildren();const r=await accumulate(DEF,50);if(!r)return;
+  const k=r.st.L-1;const bar=r.bb.B[r.ord[k]];const y=+bar.getAttribute('transform').match(/,([\d.]+)/)[1];
+  badge(X1-130,y+18,'N50 = '+r.st.N,'#4f46e5');badge(X1-130,y+58,'L50 = '+r.st.L,'#0ea5e9')}},
+{title:'Your turn',text:'Type your own contig lengths (comma or space separated) and choose a threshold, then press <b>Calculate</b>. Try an assembly with one huge contig and many tiny ones: what happens to N50?',
+ run(){svg.replaceChildren();bars(LENS,sortedOrder(LENS));cumBar(LENS,X,0)}}];
+const P=player(steps,(i,s)=>s.run(),{dur:7500});
+
+$('run').onclick=async()=>{const v=$('contigs').value.split(/[\s,;]+/).filter(Boolean).map(Number);
+ if(!v.length||v.some(x=>!(x>0)))return $('msg').textContent='Enter positive numbers, e.g. 50, 20, 10';
+ if(v.length>40)return $('msg').textContent='Up to 40 contigs please';$('msg').textContent='';
+ LENS=v;X=+$('x').value;P.stop();P.go(steps.length-1);GEN++;svg.replaceChildren();
+ $('cap').innerHTML=`<div class="stepno">Your contigs</div><h2>Calculating N${X} and L${X}…</h2><p>Total length ${v.reduce((a,b)=>a+b,0)}; target ${X}% = ${+(v.reduce((a,b)=>a+b,0)*X/100).toFixed(2)}.</p>`;
+ const r=await accumulate(LENS,X);if(!r)return;const k=r.st.L-1;const y=+r.bb.B[r.ord[k]].getAttribute('transform').match(/,([\d.]+)/)[1];
+ badge(X1-130,Math.min(y+18,250),`N${X} = ${r.st.N}`,'#4f46e5');badge(X1-130,Math.min(y+58,290),`L${X} = ${r.st.L}`,'#0ea5e9');
+ $('cap').querySelector('h2').textContent=`N${X} = ${r.st.N},  L${X} = ${r.st.L}`};
+$('contigs').addEventListener('keydown',e=>{if(e.key==='Enter')$('run').click()});
+</script>
+</body>
+</html>
