@@ -123,12 +123,12 @@ const steps=[
   // wobble the upper layers to suggest dynamics
   const amp={gen:0,epi:.15,tx:.45,prot:.6,met:1,phe:.8};
   await tween(4000,(e,t)=>L.forEach(l=>C[l.k].forEach((c,j)=>c.setAttribute('cy',l.y+amp[l.k]*6*Math.sin(t*18+j*1.7)))))}},
-{title:'Single-omics: what, but not why',text:'A transcriptomics experiment on tumour vs. healthy tissue shows that <b>Gene X is upregulated</b>. That is a useful functional readout, but the <i>cause</i> may sit in a layer we did not measure.',
+{title:'Single-omics',text:'A transcriptomics experiment on tumour vs. healthy tissue shows that <b>Gene X is upregulated</b>. That is a useful functional readout, but the <i>cause</i> may sit in a layer we did not measure.',
  async run(){base();dimAll(.2);bands.tx.style.opacity=1;const c=C.tx[3];await pop(c,14,'#dc2626');
   fade(el('text',{x:cx(3),y:Y.tx+5,'text-anchor':'middle','font-weight':700,'font-size':13,fill:'#fff',text:'↑'},svg),300);
   fade(el('text',{x:cx(3)+22,y:Y.tx-12,'font-size':12,'font-weight':600,fill:'#b91c1c',text:'Gene X up in tumour'},svg),300);
   const q=el('text',{x:cx(3),y:Y.gen+12,'text-anchor':'middle','font-size':54,'font-weight':800,fill:'#9ca3af',text:'?'},svg);fade(q,600,500)}},
-{title:'Multi-omics: connecting the layers',text:'Measuring other layers <b>on the same samples</b> lets us propose a mechanism: a somatic mutation in the genome and loss of promoter methylation in the epigenome both point at Gene X, and the effect carries through to protein level and phenotype.',
+{title:'Multi-omics: connecting the layers',text:'Measuring other layers <b>on the same samples</b> lets us propose a more comprehensive mechanism: a somatic mutation in the genome and loss of promoter methylation in the epigenome both point at Gene X, and the effect leads to protein level and phenotype.',
  async run(){base();dimAll(.2);['gen','epi','tx'].forEach(k=>bands[k].style.opacity=1);
   const t=C.tx[3];t.setAttribute('fill','#dc2626');t.setAttribute('fill-opacity',1);t.setAttribute('r',14);
   await pop(C.gen[1],12,'#4338ca');fade(el('text',{x:cx(1),y:Y.gen+4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#fff',text:'✕'},svg),200);
@@ -140,7 +140,7 @@ const steps=[
   bands.prot.style.opacity=1;bands.phe.style.opacity=1;
   if(!await grow(arrow(cx(3),Y.tx-14,cx(3),Y.prot+13,'#4f46e5','ahi'),500))return;await pop(C.prot[3],12,'#047857');
   if(!await grow(arrow(cx(3)+6,Y.prot-12,cx(4),Y.phe+13,'#4f46e5','ahi',30),700))return;await pop(C.phe[4],12,'#b91c1c')}},
-{title:'Genome-first approach',text:'Start from a locus associated with disease, for example a hit from a genome-wide association study (GWAS), and trace its consequences <b>upwards</b> through the epigenome, transcriptome, proteome and metabolome to explain the phenotype.',
+{title:'Genome-first approach',text:'Start from a locus associated with disease, for example a highly significant hit from a genome-wide association study (GWAS), and trace its consequences <b>upwards</b> through the epigenome, transcriptome, proteome, metabolome to explain the phenotype.',
  async run(){base();dimAll(.25);fade(label(cx(2)-14,Y.gen+21,'GWAS locus',{fill:'#4338ca',anchor:'end'}),300);
   await trace([['gen',2],['epi',2],['tx',3],['prot',4],['met',4],['phe',3]],'#4f46e5')}},
 {title:'Phenotype-first approach',text:'Start from the observed phenotype or a functional readout (such as differential expression) and trace the signal <b>downwards</b>: is it caused by epigenetic changes, or by changes at the genome level?',
