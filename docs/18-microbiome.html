@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The microbiome</title>
+<style>
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.embed header{display:none}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dots{display:flex;gap:6px;margin-left:auto}
+.dot{width:12px;height:12px;padding:0;border-radius:50%;background:var(--line);border:none}
+.dot.on{background:var(--accent)}
+#cap{min-height:7em;margin-top:8px}
+#cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#cap h2{font-size:17px;margin:0 0 2px}
+#cap p{margin:0}
+#cap b{color:var(--accent)}
+.hint{font-size:12.5px;color:var(--accent);margin-top:6px;font-weight:600}
+.src{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>The microbiome</h1><p>Who is there, what they are doing, and why compositional data needs care.</p></header>
+<div class="stage"><svg id="svg" viewBox="0 0 960 520" role="img" aria-label="Microbial communities, 16S and shotgun metagenomics, and compositional data"></svg></div>
+<div class="controls"><button id="prev">&#9664; Back</button><button id="play" class="primary">&#9654; Play</button><button id="next">Next &#9654;</button><button id="replay" title="Replay this step" aria-label="Replay this step">&#8635;</button><div id="dots" class="dots"></div></div>
+<div id="cap" aria-live="polite"></div>
+<div id="hint" class="hint"></div>
+<div class="src">Tools and resources named in the Week 1 notes: QIIME, MGnify (EBI) and the Human Microbiome Project.</div>
+</div>
+<script>
+/* ---------- tiny animation engine (shared by all explainers) ---------- */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let GEN=0;const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function tween(ms,fn,delay=0){const g=GEN;return new Promise(res=>{let s=null;function f(now){if(g!==GEN)return;if(s===null)s=now+delay;let t=REDUCED?1:(now-s)/ms;if(t<0)return requestAnimationFrame(f);t=Math.min(1,t);fn(ease(t),t);t<1?requestAnimationFrame(f):res(true)}requestAnimationFrame(f)})}
+const sleep=ms=>tween(ms,()=>{});
+function fade(n,ms=500,d=0){n.style.opacity=0;return tween(ms,t=>n.style.opacity=t,d)}
+function grow(p,ms=700,d=0){const L=p.getTotalLength(),m=p.getAttribute('marker-end');p.removeAttribute('marker-end');p.style.strokeDasharray=L;p.style.strokeDashoffset=L;return tween(ms,t=>p.style.strokeDashoffset=L*(1-t),d).then(ok=>{if(ok){p.style.strokeDasharray=p.dataset.dash||'';if(m)p.setAttribute('marker-end',m)}return ok})}
+function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots=$('dots'),play=$('play');
+ steps.forEach((s,k)=>{const d=document.createElement('button');d.className='dot';d.title=s.title;d.setAttribute('aria-label','Step '+(k+1)+': '+s.title);d.onclick=()=>{stop();go(k)};dots.appendChild(d)});
+ function go(k){i=Math.max(0,Math.min(steps.length-1,k));GEN++;clearTimeout(timer);const s=steps[i];
+  $('cap').innerHTML=`<div class="stepno">Step ${i+1} of ${steps.length}</div><h2>${s.title}</h2><p>${s.text}</p>`;
+  $('hint').textContent=s.hint||'';
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));$('prev').disabled=i===0;$('next').disabled=i===steps.length-1;
+  draw(i,s);if(playing)timer=setTimeout(()=>i<steps.length-1?go(i+1):stop(),s.dur||dur)}
+ function stop(){playing=false;clearTimeout(timer);play.textContent='▶ Play'}
+ play.onclick=()=>{if(playing)return stop();playing=true;play.textContent='❚❚ Pause';go(i===steps.length-1?0:i)};
+ $('prev').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('replay').onclick=()=>go(i);
+ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+ go(0);return{go}}
+/* ---------------------------------------------------------------------- */
+
+/* ---------- shared drawing widgets ---------- */
+const svg=$('svg'),IB='#0000CD',VIO='#7B68EE',RED='#FF0000',GRN='#006400',AMB='#FF4500',TEAL='#000080',PINK='#C71585',GREY='#64748b';
+function defs(){const d=el('defs',{},svg);
+ for(const [id,c] of [['ag','#4b5563'],['ab',IB],['ar',RED],['av',VIO],['agr',GRN],['aa',AMB]]){
+  const m=el('marker',{id,viewBox:'0 0 10 10',refX:8.5,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d);
+  el('path',{d:'M0,0 L10,5 L0,10 z',fill:c},m)}}
+function base(){svg.replaceChildren();defs();svg.style.cursor='default'}
+function lab(x,y,t,{col='#374151',anchor='middle',size=11.5,weight=600,italic=false}={}){
+ return el('text',{x,y,'text-anchor':anchor,'font-size':size,'font-weight':weight,'font-style':italic?'italic':'normal',fill:col,text:t},svg)}
+function note(x,y,w,lines,col=IB){const g=el('g',{},svg);
+ el('rect',{x,y,width:w,height:22+lines.length*15,rx:8,fill:'#fff',stroke:col,'stroke-opacity':.5},g);
+ lines.forEach((l,j)=>el('text',{x:x+10,y:y+20+j*15,'font-size':11.5,'font-weight':j?400:700,fill:j?'#1f2937':col,text:l},g));
+ return g}
+function card(x,y,w,h,lines,col=IB,p=svg){const g=el('g',{},p);
+ el('rect',{x,y,width:w,height:h,rx:10,fill:'#fff',stroke:col,'stroke-opacity':.55},g);
+ el('rect',{x,y,width:w,height:4,rx:2,fill:col},g);
+ el('text',{x:x+w/2,y:y+24,'text-anchor':'middle','font-size':10.5,'font-weight':700,fill:col,text:lines[0]},g);
+ lines.slice(1).forEach((l,j)=>el('text',{x:x+w/2,y:y+42+j*15,'text-anchor':'middle','font-size':11.5,text:l},g));
+ return g}
+function row(items,{y=340,h=110,col=IB,x0=20,tot=920,gap=16,arrows=false}={}){
+ const n=items.length,w=(tot-gap*(n-1))/n,out=[];
+ items.forEach((it,j)=>{const x=x0+j*(w+gap);out.push(card(x,y,w,h,it,it.col||col));
+  if(arrows&&j<n-1)el('path',{d:`M${x+w+2},${y+h/2} L${x+w+gap-4},${y+h/2}`,fill:'none',stroke:col,'stroke-width':2,'marker-end':'url(#ab)'},svg)});
+ return out}
+async function seq(gs,ms=330){for(const g of gs){if(!await fade(g,ms))return false}return true}
+function bar(x,y,w,h,col,op=1,p=svg){return el('rect',{x,y:y-h,width:w,height:h,rx:3,fill:col,'fill-opacity':op},p)}
+function axis(x1,y,x2){return el('line',{x1,y1:y,x2,y2:y,stroke:'#94a3b8','stroke-width':1.5},svg)}
+/* -------------------------------------------- */
+
+
+const TAXA=[['Bacteroides',IB],['Firmicutes',AMB],['Proteobacteria',TEAL],['Actinobacteria',VIO],['other',GREY]];
+
+const steps=[
+{title:'Communities, not organisms',
+ text:'The microbiome is the community of microbes living in and on us: gut, skin, mouth, airways and more. Each site has its own characteristic mix. The catch is that <b>most of these organisms cannot be cultured</b>, so we do not grow them and identify them one at a time. We sequence the whole community at once and work out who was in it from the DNA.',
+ async run(){base();
+  /* each site: x, caption lines, how many organisms to draw, and the mix of taxa */
+  const S=[['Gut',140,['by far the densest:','thousands of species'],34,[9,8,2,2,1],3],
+   ['Skin',330,['dry, oily and moist','sites differ sharply'],22,[1,3,4,8,2],5],
+   ['Oral',520,['distinct communities on','teeth, tongue, cheek'],28,[3,5,6,2,2],7],
+   ['Airway',710,['sparse, and contested','for a long time'],12,[2,2,5,1,1],11],
+   ['Vaginal',880,['often dominated by','a single genus'],24,[1,11,1,1,1],13]];
+  for(const [n,x,dd,cnt,mix,seed] of S){const g=el('g',{},svg);
+   el('text',{x,y:60,'text-anchor':'middle','font-size':14,'font-weight':700,fill:IB,text:n},g);
+   const pool=[];mix.forEach((w,t)=>{for(let q=0;q<w;q++)pool.push(t)});
+   for(let j=0;j<cnt;j++){const a=j*2.39996+seed,r=8+Math.sqrt(j/cnt)*46;
+    el('circle',{cx:x+Math.cos(a)*r*1.35,cy:150+Math.sin(a)*r*.85,r:3+((j*7)%4),
+     fill:TAXA[pool[(j*7)%pool.length]][1],'fill-opacity':.65},g)}
+   el('text',{x,y:250,'text-anchor':'middle','font-size':11,fill:GREY,text:dd[0]},g);
+   el('text',{x,y:264,'text-anchor':'middle','font-size':11,fill:GREY,text:dd[1]},g);
+   if(!await fade(g,330))return}
+  fade(note(40,300,420,['Why not just culture them','Most gut organisms are anaerobes with unknown growth','requirements. Culturing even one sample’s community','would be a research project in itself.'],IB),300);
+  fade(note(500,300,420,['So we sequence instead','Extract all the DNA in the sample, sequence it, and','identify who was there from the sequences. Two','standard ways to do that: the next two steps.'],IB),380)}},
+
+{title:'16S: a barcode for bacteria',
+ text:'The 16S rRNA gene is present in every bacterium and has a useful structure: stretches that are <b>almost identical</b> in all bacteria, alternating with <b>hypervariable regions</b> (V1–V9) that differ between taxa. You put primers in the conserved stretches, amplify one variable region, and sequence just that. It is cheap and fast, and it typically resolves the community down to <b>genus</b> level.',
+ async run(){base();
+  const g=el('g',{},svg);
+  el('rect',{x:60,y:120,width:840,height:40,rx:6,fill:'#e2e8f0'},g);
+  el('text',{x:60,y:106,'font-size':13,'font-weight':700,fill:IB,text:'the 16S rRNA gene'},g);
+  el('text',{x:900,y:106,'text-anchor':'end','font-size':11.5,fill:GREY,text:'grey = conserved in nearly all bacteria'},g);
+  for(let v=0;v<9;v++){const x=92+v*92;
+   el('rect',{x,y:120,width:56,height:40,rx:4,fill:IB,'fill-opacity':.55},g);
+   el('text',{x:x+28,y:145,'text-anchor':'middle','font-size':11.5,'font-weight':700,fill:'#fff',text:'V'+(v+1)},g)}
+  if(!await fade(g,450))return;
+  const p=el('g',{},svg);
+  for(const x of [330,432]){el('path',{d:`M${x},186 L${x},166`,stroke:GRN,'stroke-width':2.4,'marker-end':'url(#agr)'},p)}
+  el('text',{x:381,y:206,'text-anchor':'middle','font-size':12.5,'font-weight':700,fill:GRN,text:'primers sit in the conserved regions'},p);
+  el('rect',{x:324,y:114,width:114,height:52,rx:6,fill:'none',stroke:GRN,'stroke-width':2.4},p);
+  if(!await fade(p,450))return;
+  const amp=el('g',{},svg);
+  el('text',{x:60,y:250,'font-size':12.5,'font-weight':700,fill:IB,text:'amplify and sequence just that region, in every organism at once:'},amp);
+  for(let j=0;j<5;j++){const y=272+j*26;
+   el('rect',{x:60,y,width:150,height:18,rx:3,fill:TAXA[j][1],'fill-opacity':.5},amp);
+   el('text',{x:224,y:y+14,'font-size':11.5,fill:'#1f2937',text:TAXA[j][0]},amp)}
+  if(!await fade(amp,450))return;
+  fade(note(420,250,500,['What you get, and what you do not','✓ cheap, fast, works on low-biomass samples','✓ enough to compare communities between groups','✗ usually only genus level: species and strain are out of reach','✗ copy number of the 16S gene varies between organisms, which','   distorts the apparent abundances','✗ bacteria and archaea only: no viruses, no fungi'],IB),350)}},
+
+{title:'Shotgun metagenomics: sequence everything',
+ text:'Instead of amplifying one gene, fragment and sequence <b>all</b> the DNA in the sample. You get much finer taxonomic resolution, down to species and often strain, and because you are reading whole genomes you also see the <b>genes</b> the community carries: antibiotic resistance, metabolic capability, virulence factors. It costs more, needs more biomass, and the host DNA has to be filtered out.',
+ async run(){base();
+  const items=[['THE SAMPLE','All DNA from every','organism present, plus','a lot of human DNA'],
+   ['FRAGMENT & SEQUENCE','No amplicon, no primers:','short reads from across','every genome in the tube'],
+   ['WHO IS THERE','Reads matched to reference','genomes give species and','often strain-level calls'],
+   ['WHAT THEY CAN DO','Genes are annotated too:','resistance, metabolism,','virulence: the gene catalogue']];
+  const gs=row(items,{y:60,h:116,col:IB,arrows:true});
+  if(!await seq(gs,340))return;
+  const cmp=el('g',{},svg);
+  el('text',{x:40,y:230,'font-size':13,'font-weight':700,fill:IB,text:'Resolution'},cmp);
+  const L=['Phylum','Class','Order','Family','Genus','Species','Strain'];
+  L.forEach((l,j)=>{const x=60+j*125;
+   el('rect',{x,y:250,width:110,height:34,rx:6,fill:j<5?IB:'#fff','fill-opacity':j<5?.18:1,stroke:IB,'stroke-opacity':.5},cmp);
+   el('text',{x:x+55,y:272,'text-anchor':'middle','font-size':11.5,'font-weight':600,fill:IB,text:l},cmp)});
+  el('path',{d:'M60,304 L685,304',stroke:IB,'stroke-width':2.4},cmp);
+  el('text',{x:372,y:324,'text-anchor':'middle','font-size':12,'font-weight':700,fill:IB,text:'16S typically reaches about here'},cmp);
+  el('path',{d:'M60,342 L935,342',stroke:GRN,'stroke-width':2.4},cmp);
+  el('text',{x:497,y:362,'text-anchor':'middle','font-size':12,'font-weight':700,fill:GRN,text:'shotgun metagenomics'},cmp);
+  if(!await fade(cmp,500))return;
+  fade(note(40,386,880,['Choosing between them','16S for many samples on a budget, or for low-biomass sites where there is barely any DNA to begin with.','Shotgun when you need species or strain resolution, or when the question is about function rather than composition.'],IB),350)}},
+
+{title:'Beyond who is there',
+ text:'DNA tells you who is present and what they <b>could</b> do. To find out what they are actually doing you need the other layers, applied to the community: <b>metatranscriptomics</b> for the genes being expressed, <b>metaproteomics</b> for the proteins made, and <b>microbial metabolomics</b> for the molecules they release. Those molecules are how the microbiome reaches the rest of the body.',
+ async run(){base();
+  const L=[['METAGENOMICS','DNA','who is there, and','what they could do',IB],
+   ['METATRANSCRIPTOMICS','RNA','which genes they are','actually expressing',TEAL],
+   ['METAPROTEOMICS','Protein','which proteins are','present in the community',GRN],
+   ['MICROBIAL METABOLOMICS','Metabolites','what they release, the','molecules that reach us',AMB]];
+  const w=215,gap=20;
+  for(let j=0;j<4;j++){const [t,mol,d1,d2,c]=L[j],x=20+j*(w+gap),g=el('g',{},svg);
+   el('rect',{x,y:70,width:w,height:150,rx:12,fill:'#fff',stroke:c,'stroke-width':1.6},g);
+   el('rect',{x,y:70,width:w,height:5,rx:2,fill:c},g);
+   el('text',{x:x+w/2,y:98,'text-anchor':'middle','font-size':10.5,'font-weight':700,fill:c,text:t},g);
+   el('text',{x:x+w/2,y:134,'text-anchor':'middle','font-size':19,'font-weight':700,fill:c,text:mol},g);
+   el('text',{x:x+w/2,y:168,'text-anchor':'middle','font-size':11.5,text:d1},g);
+   el('text',{x:x+w/2,y:184,'text-anchor':'middle','font-size':11.5,text:d2},g);
+   if(j<3)el('path',{d:`M${x+w+2},145 L${x+w+gap-4},145`,stroke:c,'stroke-width':2,'marker-end':'url(#ab)'},svg);
+   if(!await fade(g,340))return}
+  fade(lab(480,250,'the same omics layers as explainer 01, applied to a community instead of one organism',{col:GREY,size:12.5,italic:true}),200);
+  const g2=el('g',{},svg);
+  el('rect',{x:260,y:290,width:440,height:50,rx:10,fill:AMB,'fill-opacity':.12,stroke:AMB,'stroke-width':1.8},g2);
+  el('text',{x:480,y:320,'text-anchor':'middle','font-size':13.5,'font-weight':700,fill:AMB,text:'microbial metabolites enter your metabolome'},g2);
+  el('path',{d:'M480,346 L480,378',stroke:AMB,'stroke-width':2.4,'marker-end':'url(#aa)'},g2);
+  if(!await fade(g2,400))return;
+  fade(note(40,386,880,['Why this matters for multi-omics','Short-chain fatty acids, bile acid derivatives and other microbial products are measured as part of your host metabolomics,','whether or not you planned for them. The microbiome is one of the largest single sources of variation in a human metabolome.'],AMB),350)}},
+
+{title:'The data is compositional',
+ text:'A sequencing run gives you <b>proportions</b>, not absolute counts: the totals are set by how much you sequenced, not by how many microbes were in the gut. So the values are constrained to sum to one, and if one taxon genuinely increases, every other taxon <b>appears</b> to decrease even when nothing happened to it. Standard tests assume independent features and will happily report those apparent drops as findings.',
+ hint:'This is why microbiome papers use methods built for compositional data, such as CLR transforms, ALDEx2 and ANCOM-BC, rather than treating relative abundances as ordinary measurements.',
+ async run(){base();
+  const A=[34,26,18,12,10],B=[58,17,12,8,5],SC=2.6,TOP=100;
+  function stack(x,vals,title){const g=el('g',{},svg);let y=TOP;
+   el('text',{x:x+70,y:TOP-18,'text-anchor':'middle','font-size':13,'font-weight':700,fill:IB,text:title},g);
+   vals.forEach((v,j)=>{const h=v*SC;
+    el('rect',{x,y,width:140,height:h,fill:TAXA[j][1],'fill-opacity':.65},g);
+    if(h>22)el('text',{x:x+70,y:y+h/2+4,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#fff',text:v+'%'},g);
+    y+=h});
+   el('rect',{x,y:TOP,width:140,height:100*SC,rx:4,fill:'none',stroke:'#94a3b8'},g);
+   return g}
+  const s1=stack(140,A,'Healthy');
+  if(!await fade(s1,450))return;
+  const s2=stack(380,B,'Patient');
+  if(!await fade(s2,450))return;
+  const ann=el('g',{},svg);
+  el('path',{d:'M536,145 L596,145',stroke:RED,'stroke-width':2.2,'marker-end':'url(#ar)'},ann);
+  el('text',{x:606,y:141,'font-size':12.5,'font-weight':700,fill:RED,text:'this one really did increase'},ann);
+  el('path',{d:'M536,290 L596,290',stroke:AMB,'stroke-width':2.2,'stroke-dasharray':'5 4','marker-end':'url(#aa)'},ann);
+  el('text',{x:606,y:278,'font-size':12.5,'font-weight':700,fill:AMB,text:'these only look smaller'},ann);
+  el('text',{x:606,y:296,'font-size':11.5,fill:'#1f2937',text:'because the first one grew \u2014 the bar'},ann);
+  el('text',{x:606,y:312,'font-size':11.5,fill:'#1f2937',text:'has to add up to 100% either way'},ann);
+  if(!await fade(ann,450))return;
+  const lg=el('g',{},svg);
+  TAXA.forEach((t,j)=>{const x=40+j*182;
+   el('rect',{x,y:378,width:14,height:14,rx:3,fill:t[1],'fill-opacity':.65},lg);
+   el('text',{x:x+22,y:390,'font-size':11.5,fill:'#1f2937',text:t[0]},lg)});
+  if(!await fade(lg,350))return;
+  fade(note(40,412,440,['Tools and resources','QIIME for the analysis pipeline \u00b7 MGnify (EBI) for public','metagenomes \u00b7 Human Microbiome Project for reference data'],IB),350);
+  fade(note(500,412,440,['Also remember','Healthy people differ enormously from one another, and diet,','smoking and medication all shift the community \u2014 match your groups.'],AMB),420)}},
+];
+player(steps,(i,s)=>s.run(),{dur:10000});
+
+</script>
+</body>
+</html>

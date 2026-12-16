@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>The Burrows-Wheeler transform: how aligners find reads fast</title>
 <style>
-:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5;--hi:#f59e0b;--bad:#dc2626;--good:#16a34a}
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD;--hi:#FF4500;--bad:#FF0000;--good:#006400}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:12px 14px}
@@ -29,11 +29,11 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 #cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 #cap h2{font-size:17px;margin:0 0 2px}
 #cap p{margin:0}
-.try{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:8px 10px;border:1px dashed #c7d2fe;border-radius:10px;background:#eef2ff;font-size:14px}
+.try{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:8px 10px;border:1px dashed #ccccf5;border-radius:10px;background:#f0f0fb;font-size:14px}
 .try input{font-family:ui-monospace,Menlo,monospace;text-transform:uppercase}
 #txt{width:170px}#pat{width:90px}
 #msg{font-size:13px;color:var(--bad)}
-code{background:#eef2ff;padding:0 4px;border-radius:4px;font-size:13px}
+code{background:#f0f0fb;padding:0 4px;border-radius:4px;font-size:13px}
 </style>
 </head>
 <body>
@@ -68,7 +68,7 @@ function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots
 /* ---------------------------------------------------------------------- */
 
 const svg=$('svg');
-const BC={A:'#16a34a',C:'#2563eb',G:'#d97706',T:'#dc2626',$:'#6b7280'};
+const BC={A:'#006400',C:'#0000CD',G:'#FF4500',T:'#FF0000',$:'#6b7280'};
 let T,PAT,n,rots,sorted,L,F,Cc,MX=150,CW,RH,MY=64,PX;
 function build(text,pat){T=text+'$';PAT=pat;n=T.length;rots=[...Array(n)].map((_,i)=>({i,s:T.slice(i)+T.slice(0,i)}));
  sorted=[...rots].sort((a,b)=>a.s<b.s?-1:a.s>b.s?1:0);L=sorted.map(r=>r.s[n-1]).join('');F=sorted.map(r=>r.s[0]).join('');
@@ -84,7 +84,7 @@ function colBand(k,col,label){const g=el('g',{},svg);el('rect',{x:MX+k*CW-2,y:MY
  el('text',{x:MX+k*CW+CW/2,y:MY-10,'text-anchor':'middle','font-size':13,'font-weight':800,fill:col,text:label},g);svg.insertBefore(g,svg.firstChild);return g}
 function side(lines,y0=MY){const g=el('g',{},svg);lines.forEach(([t,o],k)=>el('text',Object.assign({x:PX,y:y0+k*24,'font-size':14},o||{},{text:t}),g));return g}
 function showT(y=MY,hl=[]){const g=el('g',{},svg);el('text',{x:PX,y:y,'font-size':12,fill:'#6b7280',text:'genome T'},g);
- T.split('').forEach((c,k)=>{const on=hl.some(([a,b])=>k>=a&&k<b);if(on)el('rect',{x:PX+k*22-1,y:y+6,width:22,height:26,rx:4,fill:'#fde68a'},g);
+ T.split('').forEach((c,k)=>{const on=hl.some(([a,b])=>k>=a&&k<b);if(on)el('rect',{x:PX+k*22-1,y:y+6,width:22,height:26,rx:4,fill:'#ffd0b8'},g);
   el('text',{x:PX+k*22+10,y:y+25,'text-anchor':'middle','font-size':17,'font-weight':700,class:'mono',fill:BC[c],text:c},g);el('text',{x:PX+k*22+10,y:y+44,'text-anchor':'middle','font-size':10,fill:'#94a3b8',text:k},g)});return g}
 function searchSteps(){let lo=0,hi=n;const out=[];for(let j=PAT.length-1;j>=0;j--){const c=PAT[j],plo=lo,phi=hi;lo=Cc[c]+occ(c,lo);hi=Cc[c]+occ(c,hi);out.push({j,c,plo,phi,lo,hi});if(lo>=hi)break}return out}
 function band(lo,hi,col,op=.18){const r=el('rect',{x:MX-60,y:rowY(lo)-2,width:n*CW+64,height:Math.max(0,(hi-lo)*RH)+1,rx:6,fill:col,'fill-opacity':op,stroke:col,'stroke-width':1.5},svg);svg.insertBefore(r,svg.firstChild);return r}
@@ -102,34 +102,34 @@ const steps=[
   rows.forEach((g,k)=>{const to=sorted.indexOf(rots[k]);tween(1200,t=>g.setAttribute('transform',`translate(0,${rowY(k+(to-k)*t)})`))});
   if(!await sleep(1300))return;rows.forEach((g,k)=>g._lab.textContent='SA '+rots[k].i)}},
 {title:'F and L columns: the BWT',text:()=>`The first column <b>F</b> is just the sorted letters. The last column <b>L</b>, read top to bottom, is the <b>Burrows-Wheeler transform</b>: <code>${L}</code>. It is reversible, and in real genomes identical letters cluster into runs, so it compresses well. The whole human genome index fits in a few GB of memory.`,
- async run(){svg.replaceChildren();sortedMatrix();colBand(0,'#0ea5e9','F');colBand(n-1,'#4f46e5','L');
-  const g=side([['BWT(T) = L =',{'font-weight':700}]]);el('text',{x:PX,y:MY+30,'font-size':22,'font-weight':800,class:'mono',fill:'#4f46e5',text:L},g);fade(g,500,300)}},
+ async run(){svg.replaceChildren();sortedMatrix();colBand(0,'#0000CD','F');colBand(n-1,'#0000CD','L');
+  const g=side([['BWT(T) = L =',{'font-weight':700}]]);el('text',{x:PX,y:MY+30,'font-size':22,'font-weight':800,class:'mono',fill:'#0000CD',text:L},g);fade(g,500,300)}},
 {title:'The LF mapping',text:'Key property: the k-th <b>A</b> in column L is the same character of T as the k-th <b>A</b> in column F (same for every letter). L holds the character that comes <i>just before</i> F in the genome, so jumping from L to F lets us walk <b>backwards</b> through the text using only these two columns.',dur:9000,
- async run(){svg.replaceChildren();const rows=sortedMatrix();colBand(0,'#0ea5e9','F');colBand(n-1,'#4f46e5','L');
+ async run(){svg.replaceChildren();const rows=sortedMatrix();colBand(0,'#0000CD','F');colBand(n-1,'#0000CD','L');
   const rank=(col,r)=>{const c=col[r];return [...col.slice(0,r+1)].filter(x=>x===c).length};
   rows.forEach((g,r)=>{for(const [k,col] of [[0,F],[n-1,L]])if(col[r]!=='$')el('text',{x:MX+k*CW+CW-5,y:RH-6,'font-size':9,'font-weight':700,fill:'#475569',text:rank(col,r)},g)});
-  const d=el('defs',{},svg);const m=el('marker',{id:'ah',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto'},d);el('path',{d:'M0,0L10,5L0,10z',fill:'#f59e0b'},m);
+  const d=el('defs',{},svg);const m=el('marker',{id:'ah',viewBox:'0 0 10 10',refX:9,refY:5,markerWidth:6,markerHeight:6,orient:'auto'},d);el('path',{d:'M0,0L10,5L0,10z',fill:'#FF4500'},m);
   const c='A';const lr=[...L].map((x,r)=>x===c?r:-1).filter(r=>r>=0),fr=[...F].map((x,r)=>x===c?r:-1).filter(r=>r>=0);
-  for(let k=0;k<lr.length;k++){hlCell(rows[lr[k]],n-1,'#fde68a');hlCell(rows[fr[k]],0,'#fde68a');
+  for(let k=0;k<lr.length;k++){hlCell(rows[lr[k]],n-1,'#ffd0b8');hlCell(rows[fr[k]],0,'#ffd0b8');
    const x1=MX+(n-1)*CW,y1=rowY(lr[k])+RH/2,x2=MX+CW,y2=rowY(fr[k])+RH/2;
-   const p=el('path',{d:`M${x1},${y1} C${x1-80},${y1} ${x2+80},${y2} ${x2+2},${y2}`,fill:'none',stroke:'#f59e0b','stroke-width':2,'marker-end':'url(#ah)'},svg);
+   const p=el('path',{d:`M${x1},${y1} C${x1-80},${y1} ${x2+80},${y2} ${x2+2},${y2}`,fill:'none',stroke:'#FF4500','stroke-width':2,'marker-end':'url(#ah)'},svg);
    if(!await fade(p,400))return;if(!await sleep(500))return}
-  fade(side([[`${c} number k in L  =  ${c} number k in F`,{'font-weight':700,fill:'#b45309'}]],MY+20),400)}},
+  fade(side([[`${c} number k in L  =  ${c} number k in F`,{'font-weight':700,fill:'#FF4500'}]],MY+20),400)}},
 {title:'Backward search for a read',text:()=>`To find the read <code>${PAT}</code>, process it from its <b>last</b> letter. Start with all rows beginning with “${PAT.at(-1)}”. For each earlier letter, keep only rows whose <b>L</b> holds that letter and follow them to F with the LF mapping. The matching block of rows shrinks or stays the same at every step, and its rows always start with the part of the read processed so far.`,dur:13000,
- async run(){svg.replaceChildren();const rows=sortedMatrix();colBand(n-1,'#4f46e5','L');const st=searchSteps();
+ async run(){svg.replaceChildren();const rows=sortedMatrix();colBand(n-1,'#0000CD','L');const st=searchSteps();
   const info=el('g',{},svg);const say=(lines)=>{info.replaceChildren();lines.forEach(([t,o],k)=>el('text',Object.assign({x:PX,y:MY+k*24,'font-size':14},o||{},{text:t}),info))};
   let cur=null;
   for(let s=0;s<st.length;s++){const {j,c,plo,phi,lo,hi}=st[s];const done=PAT.slice(j);
-   if(s>0){const pb=band(plo,phi,'#94a3b8',.15);for(let r=plo;r<phi;r++)if(L[r]===c)hlCell(rows[r],n-1,'#fde68a');
-    say([[`read: ${PAT}`,{class:'mono','font-weight':700}],[`next letter (←): ${c}`],[`rows ${plo}–${phi-1} with ${c} in L`,{fill:'#b45309','font-weight':600}],['follow them to F …']]);if(!await sleep(1800))return;pb.remove()}
+   if(s>0){const pb=band(plo,phi,'#94a3b8',.15);for(let r=plo;r<phi;r++)if(L[r]===c)hlCell(rows[r],n-1,'#ffd0b8');
+    say([[`read: ${PAT}`,{class:'mono','font-weight':700}],[`next letter (←): ${c}`],[`rows ${plo}–${phi-1} with ${c} in L`,{fill:'#FF4500','font-weight':600}],['follow them to F …']]);if(!await sleep(1800))return;pb.remove()}
    rows.forEach(g=>g.querySelectorAll('rect').forEach((r,k)=>{r.setAttribute('fill','#fff');r.setAttribute('stroke','#e5e7eb')}));
-   if(cur)cur.remove();cur=band(lo,hi,'#4f46e5',.2);
-   for(let r=lo;r<hi;r++)for(let k=0;k<done.length;k++)hlCell(rows[r],k,'#c7d2fe');
-   say([[`read: ${PAT}`,{class:'mono','font-weight':700}],[`matched so far: “${done}”`,{fill:'#4f46e5','font-weight':700}],[hi>lo?`rows ${lo}–${hi-1}  (${hi-lo} match${hi-lo>1?'es':''})`:'no rows left: read not found',{'font-weight':600}]]);
+   if(cur)cur.remove();cur=band(lo,hi,'#0000CD',.2);
+   for(let r=lo;r<hi;r++)for(let k=0;k<done.length;k++)hlCell(rows[r],k,'#ccccf5');
+   say([[`read: ${PAT}`,{class:'mono','font-weight':700}],[`matched so far: “${done}”`,{fill:'#0000CD','font-weight':700}],[hi>lo?`rows ${lo}–${hi-1}  (${hi-lo} match${hi-lo>1?'es':''})`:'no rows left: read not found',{'font-weight':600}]]);
    if(!await sleep(2000))return}}},
 {title:'From rows to genome positions',text:()=>{const st=searchSteps().at(-1);const k=Math.max(0,st.hi-st.lo);return k?`The final block of rows starts with the whole read. Their suffix-array values give the <b>positions</b> in the genome: <b>${sorted.slice(st.lo,st.hi).map(r=>r.i).sort((a,b)=>a-b).join(', ')}</b>. The work depended on the read length, not the genome length. That is why BWT-based aligners are fast.`:`The read does not occur in this genome, and we found that out after only a few steps. Real aligners also allow mismatches and gaps by exploring alternative letters at each step.`},
- async run(){svg.replaceChildren();const rows=sortedMatrix();const st=searchSteps().at(-1);if(st.hi>st.lo){band(st.lo,st.hi,'#4f46e5',.2);
-   for(let r=st.lo;r<st.hi;r++){for(let k=0;k<PAT.length;k++)hlCell(rows[r],k,'#c7d2fe');rows[r]._lab.setAttribute('fill','#4f46e5');rows[r]._lab.setAttribute('font-weight',800)}}
+ async run(){svg.replaceChildren();const rows=sortedMatrix();const st=searchSteps().at(-1);if(st.hi>st.lo){band(st.lo,st.hi,'#0000CD',.2);
+   for(let r=st.lo;r<st.hi;r++){for(let k=0;k<PAT.length;k++)hlCell(rows[r],k,'#ccccf5');rows[r]._lab.setAttribute('fill','#0000CD');rows[r]._lab.setAttribute('font-weight',800)}}
   const pos=sorted.slice(st.lo,st.hi).map(r=>r.i);const g=showT(MY,pos.map(p=>[p,p+PAT.length]));fade(g,600)}}];
 const P=player(steps,(i,s)=>s.run(),{dur:8000});
 

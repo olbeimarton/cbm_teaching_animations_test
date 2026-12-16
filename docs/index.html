@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Week 1 explainers: Multi-omics and Big Data in Biomedicine</title>
 <style>
-:root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5}
+:root{--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD}
 *{box-sizing:border-box}
 body{margin:0;color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#fff}
 .wrap{max-width:1080px;margin:0 auto;padding:24px 18px 48px}
@@ -19,12 +19,12 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--acce
 .card h3 a:hover{color:var(--accent)}
 .card p{margin:0 0 10px;font-size:14px;color:#374151;flex:1}
 .tags{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
-.tag{font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:#e0e7ff;color:#3730a3}
-.tag.i{background:#dcfce7;color:#166534}
+.tag{font-size:11px;font-weight:600;padding:1px 8px;border-radius:999px;background:#e6e6fa;color:#000080}
+.tag.i{background:#dbe8db;color:#006400}
 .row{display:flex;gap:6px}
 .row a,.row button{font:inherit;font-size:13px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:4px 10px;cursor:pointer;text-decoration:none}
 .row a.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-.row button.ok{border-color:#16a34a;color:#166534}
+.row button.ok{border-color:#006400;color:#006400}
 .how{margin-top:30px;border-top:1px solid var(--line);padding-top:10px;font-size:14px}
 .how code,.how pre{font-family:ui-monospace,Menlo,monospace;font-size:13px;background:var(--panel);border-radius:6px}
 .how code{padding:1px 5px}
@@ -34,7 +34,7 @@ h2{font-size:15px;text-transform:uppercase;letter-spacing:.05em;color:var(--acce
 <body>
 <div class="wrap">
 <h1>Week 1 explainers</h1>
-<p class="lead">Interactive animations for <i>Multi-omics and Big Data in Biomedicine</i>. Each one is a single, self-contained HTML file: no internet connection, libraries or tracking. Use the arrow keys or the buttons to step through; “Copy embed code” gives an iframe snippet for Canvas.</p>
+<p class="lead">Interactive animations for <i>Multi-omics and Big Data in Biomedicine</i>. Each one is a single HTML file that holds all of its own code and runs offline. It loads nothing from the web and records nothing about the reader. Use the arrow keys or the buttons to step through; “Copy embed code” gives an iframe snippet for Canvas.</p>
 <div id="sections"></div>
 <div class="how">
 <h2>Embedding</h2>
@@ -49,6 +49,16 @@ const A=[
  ['01-omics-layers.html','Multi-omics: the layers of the cell','Omics layers and their technologies, the central dogma, stability of layers, single-omics vs multi-omics, genome-first vs phenotype-first.',['animation'],660],
  ['02-histone-code.html','Reading histone marks','Taking H3K36me3 apart piece by piece on a nucleosome, then decoding other marks (H3K4me3, H3K27ac …), with validation.',['animation','interactive'],720],
  ['03-mofa-factorisation.html','MOFA: matrix factorisation','The cytokine worked example: Y = W × Z, loadings, factor scores, rebuilding Y cell by cell, shared factors across omics layers.',['animation','interactive'],680],
+]],
+['Genes and the flow of information',[
+ ['13-central-dogma.html','The central dogma and its exceptions','What Crick actually claimed, reverse transcription, RNA → RNA, and the two 2026 papers on peptides → DNA (Shi) and protein-templated DNA (Deng, DRT3).',['animation'],760],
+ ['14-anatomy-of-a-gene.html','Anatomy of a gene','Enhancer, silencer, promoter, TSS, UTRs, exons and introns; transcription, splicing, translation, alternative splicing; the non-coding RNA classes.',['animation','interactive'],820],
+]],
+['The omics layers',[
+ ['15-transcriptomics.html','Transcriptomics','One genome, many transcriptomes: qPCR to single-cell and spatial, the count matrix, what you can ask of it, and the public repositories.',['animation'],780],
+ ['16-proteomics.html','Proteomics','Why protein is not mRNA, the dynamic range problem, bottom-up mass spectrometry, affinity panels and imaging, PTMs, and missing values.',['animation'],780],
+ ['17-metabolomics-lipidomics.html','Metabolomics and lipidomics','Metabolite classes, LC-MS/GC-MS/NMR, targeted vs untargeted, why the layer moves so fast, and flux modelling with GEMs.',['animation'],780],
+ ['18-microbiome.html','The microbiome','Communities and why we sequence them, 16S vs shotgun metagenomics, the meta-omics layers, and compositional data.',['animation'],780],
 ]],
 ['Experimental design',[
  ['04-power-analysis.html','Power analysis','Sample size, effect size, variance, α and power: fix four, solve for the fifth. Includes multiple-testing α and paired designs.',['interactive'],900],

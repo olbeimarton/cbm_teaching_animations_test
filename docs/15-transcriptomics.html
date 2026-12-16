@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transcriptomics: measuring the transcriptome</title>
+<style>
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.embed header{display:none}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dots{display:flex;gap:6px;margin-left:auto}
+.dot{width:12px;height:12px;padding:0;border-radius:50%;background:var(--line);border:none}
+.dot.on{background:var(--accent)}
+#cap{min-height:7em;margin-top:8px}
+#cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#cap h2{font-size:17px;margin:0 0 2px}
+#cap p{margin:0}
+#cap b{color:var(--accent)}
+.hint{font-size:12.5px;color:var(--accent);margin-top:6px;font-weight:600}
+.src{font-size:12px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Transcriptomics: measuring the transcriptome</h1><p>One genome, many transcriptomes: what RNA-Seq measures, what the data looks like and where to find it.</p></header>
+<div class="stage"><svg id="svg" viewBox="0 0 960 520" role="img" aria-label="Gene expression across tissues, sequencing technologies and count matrices"></svg></div>
+<div class="controls"><button id="prev">&#9664; Back</button><button id="play" class="primary">&#9654; Play</button><button id="next">Next &#9654;</button><button id="replay" title="Replay this step" aria-label="Replay this step">&#8635;</button><div id="dots" class="dots"></div></div>
+<div id="cap" aria-live="polite"></div>
+<div id="hint" class="hint"></div>
+<div class="src">Database list follows the Week 1 notes: GEO, ArrayExpress, SRA, GTEx, TCGA, Human Cell Atlas, CellxGene and the Single Cell Expression Atlas.</div>
+</div>
+<script>
+/* ---------- tiny animation engine (shared by all explainers) ---------- */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let GEN=0;const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function tween(ms,fn,delay=0){const g=GEN;return new Promise(res=>{let s=null;function f(now){if(g!==GEN)return;if(s===null)s=now+delay;let t=REDUCED?1:(now-s)/ms;if(t<0)return requestAnimationFrame(f);t=Math.min(1,t);fn(ease(t),t);t<1?requestAnimationFrame(f):res(true)}requestAnimationFrame(f)})}
+const sleep=ms=>tween(ms,()=>{});
+function fade(n,ms=500,d=0){n.style.opacity=0;return tween(ms,t=>n.style.opacity=t,d)}
+function grow(p,ms=700,d=0){const L=p.getTotalLength(),m=p.getAttribute('marker-end');p.removeAttribute('marker-end');p.style.strokeDasharray=L;p.style.strokeDashoffset=L;return tween(ms,t=>p.style.strokeDashoffset=L*(1-t),d).then(ok=>{if(ok){p.style.strokeDasharray=p.dataset.dash||'';if(m)p.setAttribute('marker-end',m)}return ok})}
+function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots=$('dots'),play=$('play');
+ steps.forEach((s,k)=>{const d=document.createElement('button');d.className='dot';d.title=s.title;d.setAttribute('aria-label','Step '+(k+1)+': '+s.title);d.onclick=()=>{stop();go(k)};dots.appendChild(d)});
+ function go(k){i=Math.max(0,Math.min(steps.length-1,k));GEN++;clearTimeout(timer);const s=steps[i];
+  $('cap').innerHTML=`<div class="stepno">Step ${i+1} of ${steps.length}</div><h2>${s.title}</h2><p>${s.text}</p>`;
+  $('hint').textContent=s.hint||'';
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));$('prev').disabled=i===0;$('next').disabled=i===steps.length-1;
+  draw(i,s);if(playing)timer=setTimeout(()=>i<steps.length-1?go(i+1):stop(),s.dur||dur)}
+ function stop(){playing=false;clearTimeout(timer);play.textContent='▶ Play'}
+ play.onclick=()=>{if(playing)return stop();playing=true;play.textContent='❚❚ Pause';go(i===steps.length-1?0:i)};
+ $('prev').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('replay').onclick=()=>go(i);
+ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+ go(0);return{go}}
+/* ---------------------------------------------------------------------- */
+
+/* ---------- shared drawing widgets ---------- */
+const svg=$('svg'),IB='#0000CD',VIO='#7B68EE',RED='#FF0000',GRN='#006400',AMB='#FF4500',TEAL='#000080',PINK='#C71585',GREY='#64748b';
+function defs(){const d=el('defs',{},svg);
+ for(const [id,c] of [['ag','#4b5563'],['ab',IB],['ar',RED],['av',VIO],['agr',GRN],['aa',AMB]]){
+  const m=el('marker',{id,viewBox:'0 0 10 10',refX:8.5,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d);
+  el('path',{d:'M0,0 L10,5 L0,10 z',fill:c},m)}}
+function base(){svg.replaceChildren();defs();svg.style.cursor='default'}
+function lab(x,y,t,{col='#374151',anchor='middle',size=11.5,weight=600,italic=false}={}){
+ return el('text',{x,y,'text-anchor':anchor,'font-size':size,'font-weight':weight,'font-style':italic?'italic':'normal',fill:col,text:t},svg)}
+function note(x,y,w,lines,col=IB){const g=el('g',{},svg);
+ el('rect',{x,y,width:w,height:22+lines.length*15,rx:8,fill:'#fff',stroke:col,'stroke-opacity':.5},g);
+ lines.forEach((l,j)=>el('text',{x:x+10,y:y+20+j*15,'font-size':11.5,'font-weight':j?400:700,fill:j?'#1f2937':col,text:l},g));
+ return g}
+function card(x,y,w,h,lines,col=IB,p=svg){const g=el('g',{},p);
+ el('rect',{x,y,width:w,height:h,rx:10,fill:'#fff',stroke:col,'stroke-opacity':.55},g);
+ el('rect',{x,y,width:w,height:4,rx:2,fill:col},g);
+ el('text',{x:x+w/2,y:y+24,'text-anchor':'middle','font-size':10.5,'font-weight':700,fill:col,text:lines[0]},g);
+ lines.slice(1).forEach((l,j)=>el('text',{x:x+w/2,y:y+42+j*15,'text-anchor':'middle','font-size':11.5,text:l},g));
+ return g}
+function row(items,{y=340,h=110,col=IB,x0=20,tot=920,gap=16,arrows=false}={}){
+ const n=items.length,w=(tot-gap*(n-1))/n,out=[];
+ items.forEach((it,j)=>{const x=x0+j*(w+gap);out.push(card(x,y,w,h,it,it.col||col));
+  if(arrows&&j<n-1)el('path',{d:`M${x+w+2},${y+h/2} L${x+w+gap-4},${y+h/2}`,fill:'none',stroke:col,'stroke-width':2,'marker-end':'url(#ab)'},svg)});
+ return out}
+async function seq(gs,ms=330){for(const g of gs){if(!await fade(g,ms))return false}return true}
+function bar(x,y,w,h,col,op=1,p=svg){return el('rect',{x,y:y-h,width:w,height:h,rx:3,fill:col,'fill-opacity':op},p)}
+function axis(x1,y,x2){return el('line',{x1,y1:y,x2,y2:y,stroke:'#94a3b8','stroke-width':1.5},svg)}
+/* -------------------------------------------- */
+
+
+const TIS=[['Liver',AMB,[8,9,1,1,2,3]],['Brain',VIO,[7,1,9,1,1,2]],['T cell',TEAL,[7,1,1,9,2,1]]];
+const GN=['A','B','C','D','E','F'];
+
+const steps=[
+{title:'One genome, many transcriptomes',
+ text:'Every cell in your body carries the <b>same genome</b>, but each one transcribes a different subset of it, in different amounts. Transcriptomics measures that readout: which genes are on, and how strongly, in this sample, at this moment. It is the most popular omics layer after genomics because RNA is easy to capture, cheap to process at scale, and a reasonable proxy for what the cell is actually doing.',
+ async run(){base();
+  const gg=el('g',{},svg);
+  el('rect',{x:300,y:40,width:360,height:30,rx:6,fill:IB,'fill-opacity':.12,stroke:IB},gg);
+  el('text',{x:480,y:60,'text-anchor':'middle','font-size':13,'font-weight':700,fill:IB,text:'the same genome in every cell'},gg);
+  if(!await fade(gg,400))return;
+  const panels=[];
+  TIS.forEach((t,k)=>{const x0=40+k*310,g=el('g',{},svg);panels.push(g);
+   el('rect',{x:x0,y:110,width:280,height:210,rx:12,fill:'#fff',stroke:t[1],'stroke-opacity':.5},g);
+   el('text',{x:x0+140,y:136,'text-anchor':'middle','font-size':13,'font-weight':700,fill:t[1],text:t[0]},g);
+   el('line',{x1:x0+30,y1:300,x2:x0+250,y2:300,stroke:'#94a3b8','stroke-width':1.5},g);
+   t[2].forEach((v,j)=>{const x=x0+36+j*35;
+    el('rect',{x,y:300-v*15,width:24,height:v*15,rx:3,fill:t[1],'fill-opacity':.75},g);
+    el('text',{x:x+12,y:314,'text-anchor':'middle','font-size':10,fill:GREY,text:GN[j]},g)});
+   el('path',{d:`M480,76 L${x0+140},104`,fill:'none',stroke:t[1],'stroke-width':1.6,'stroke-dasharray':'4 3','marker-end':'url(#ab)'},svg)});
+  if(!await seq(panels,380))return;
+  fade(note(40,350,880,['Same DNA, different RNA','Gene A is housekeeping: on everywhere. Genes B, C and D are cell-type markers, each switched on in one place.','A transcriptome is therefore a snapshot of a particular tissue, at a particular time, under particular conditions.'],IB),350)}},
+
+{title:'How we measure it has changed fast',
+ text:'Twenty years ago you measured a handful of transcripts with <b>qPCR</b>. Microarrays made it genome-wide but limited to the probes on the chip. <b>Bulk RNA-Seq</b> removed that limit. Single-cell methods broke the tissue average apart into individual cells, spatial methods put those cells back on the slide, and long reads finally show whole isoforms rather than fragments.',
+ hint:'Each step up in resolution costs more per sample and produces sparser data. Bulk RNA-Seq is still the right choice for many questions.',
+ async run(){base();
+  fade(lab(480,44,'increasing resolution, increasing cost',{col:GREY,size:12.5,weight:500,italic:true}),300);
+  const items=[['qPCR','a handful of','genes at a time','absolute, precise'],
+   ['MICROARRAY','fixed probe set','genome-wide but','only known genes'],
+   ['BULK RNA-Seq','all RNA in the','sample, averaged','over every cell'],
+   ['SINGLE-CELL','one profile per','cell: cell types','and proportions'],
+   ['SPATIAL','expression kept','in place on the','tissue section'],
+   ['LONG READS','full-length reads','resolve whole','isoforms']];
+  const gs=row(items,{y:90,h:112,col:IB,arrows:true});
+  if(!await seq(gs,300))return;
+  const ar=el('path',{d:'M30,250 L930,250',fill:'none',stroke:IB,'stroke-width':2.5,'marker-end':'url(#ab)'},svg);
+  if(!await grow(ar,900))return;
+  fade(lab(30,272,'~2000',{col:GREY,anchor:'start',size:11}),100);
+  fade(lab(930,272,'today',{col:GREY,anchor:'end',size:11}),100);
+  fade(note(40,300,880,['What stayed the same','All of these answer the same question, how much of each transcript is there, and all of them end up as a table of numbers.','What changes is the unit you are measuring: a tube of tissue, one cell, or one spot on a slide.'],IB),350)}},
+
+{title:'The data is a matrix of counts',
+ text:'Whatever the platform, the result is a table: <b>features down the side, samples across the top</b>. For bulk RNA-Seq a column is one tissue sample and the number is how many reads fell on that gene. For single-cell a column is one cell, there are tens of thousands of them, and most entries are <b>zero</b> because only a fraction of each cell’s RNA is captured.',
+ async run(){base();
+  const g1=el('g',{},svg);
+  el('text',{x:40,y:56,'font-size':13,'font-weight':700,fill:IB,text:'Bulk: genes × samples'},g1);
+  el('text',{x:40,y:74,'font-size':11,fill:GREY,text:'each column is one tissue sample, averaged over millions of cells'},g1);
+  const B=[[1204,1388,1150,1301],[12,9,844,902],[0,3,1,0],[523,498,540,515],[88,2100,95,2250]];
+  B.forEach((r,i)=>{el('text',{x:48,y:112+i*30,'font-size':11,'font-weight':600,fill:GREY,text:'Gene '+GN[i]},g1);
+   r.forEach((v,j)=>{el('rect',{x:120+j*58,y:98+i*30,width:52,height:22,rx:3,fill:IB,'fill-opacity':Math.min(.5,v/4000+.04)},g1);
+    el('text',{x:146+j*58,y:114+i*30,'text-anchor':'middle','font-size':11,text:v},g1)})});
+  ['S1','S2','S3','S4'].forEach((s,j)=>el('text',{x:146+j*58,y:92,'text-anchor':'middle','font-size':11,'font-weight':700,fill:IB,text:s},g1));
+  if(!await fade(g1,450))return;
+  const g2=el('g',{},svg);
+  el('text',{x:430,y:56,'font-size':13,'font-weight':700,fill:VIO,text:'Single-cell: genes × cells'},g2);
+  el('text',{x:430,y:74,'font-size':11,fill:GREY,text:'each column is one cell, and most of the matrix is zero'},g2);
+  const rng=[[0,2,0,0,5,0,0,1,0,0,3,0,0,0,7,0],[0,0,0,1,0,0,0,0,2,0,0,0,0,4,0,0],[1,0,0,0,0,3,0,0,0,0,0,1,0,0,0,0],[0,0,6,0,0,0,0,2,0,0,0,0,0,0,0,5],[0,1,0,0,0,0,4,0,0,1,0,0,2,0,0,0]];
+  rng.forEach((r,i)=>{el('text',{x:438,y:112+i*30,'font-size':11,'font-weight':600,fill:GREY,text:'Gene '+GN[i]},g2);
+   r.forEach((v,j)=>{el('rect',{x:500+j*26,y:98+i*30,width:22,height:22,rx:3,fill:v?VIO:'#e2e8f0','fill-opacity':v?Math.min(.6,v/8+.15):.6},g2);
+    el('text',{x:511+j*26,y:114+i*30,'text-anchor':'middle','font-size':10,fill:v?'#1f2937':'#94a3b8',text:v},g2)})});
+  if(!await fade(g2,450))return;
+  fade(note(40,270,420,['Before you compare anything','Counts depend on library size and gene length, so they are normalised first','(CPM, TPM, or a model-based method such as DESeq2’s size factors).'],IB),300);
+  fade(note(500,270,420,['Why single-cell is different','Zeros may mean “not expressed” or “not captured”. The methods are built','around that sparsity: you cannot treat the matrix like a bulk one.'],VIO),380);
+  fade(note(40,370,880,['The same shape, every layer','Proteomics, metabolomics and microbiome data arrive in this shape too: features × samples.','That is exactly what makes integration methods such as MOFA possible.'],IB),450)}},
+
+{title:'What you can ask of it',
+ text:'Four questions cover most transcriptomics in biomedicine: <b>which genes change</b> between conditions, <b>which isoform</b> is being made, what the <b>non-coding</b> RNAs are doing, and how a variant in the genome changes expression, an <b>eQTL</b>, which is the main bridge from a GWAS hit to a mechanism.',
+ async run(){base();
+  const items=[['DIFFERENTIAL EXPRESSION','Which genes differ between','tumour and normal, treated','and untreated, before and after?'],
+   ['SPLICING AND ISOFORMS','Which transcript of the gene','is made here? Needs an annotation','or, better, long reads.'],
+   ['NON-CODING RNA','miRNA, lncRNA, circRNA and','the rest: another regulatory','layer on top of the genome.'],
+   ['eQTL','Does this genetic variant change','expression of that gene? The link','from a GWAS locus to a mechanism.']];
+  const gs=row(items,{y:70,h:120,col:IB});
+  if(!await seq(gs,350))return;
+  const g=el('g',{},svg);
+  el('rect',{x:120,y:240,width:160,height:46,rx:10,fill:IB,'fill-opacity':.1,stroke:IB},g);
+  el('text',{x:200,y:268,'text-anchor':'middle','font-size':13,'font-weight':700,fill:IB,text:'Genome variant'},g);
+  el('rect',{x:400,y:240,width:160,height:46,rx:10,fill:IB,'fill-opacity':.1,stroke:IB},g);
+  el('text',{x:480,y:268,'text-anchor':'middle','font-size':13,'font-weight':700,fill:IB,text:'Expression'},g);
+  el('rect',{x:680,y:240,width:160,height:46,rx:10,fill:IB,'fill-opacity':.1,stroke:IB},g);
+  el('text',{x:760,y:268,'text-anchor':'middle','font-size':13,'font-weight':700,fill:IB,text:'Phenotype'},g);
+  if(!await fade(g,400))return;
+  const a1=el('path',{d:'M284,263 L394,263',fill:'none',stroke:IB,'stroke-width':2.4,'marker-end':'url(#ab)'},svg);
+  if(!await grow(a1,450))return;fade(lab(339,254,'eQTL',{col:IB,size:11}),150);
+  const a2=el('path',{d:'M564,263 L674,263',fill:'none',stroke:IB,'stroke-width':2.4,'marker-end':'url(#ab)'},svg);
+  if(!await grow(a2,450))return;
+  fade(note(40,320,880,['Why transcriptomics sits in the middle','It is dynamic enough to respond to the condition you care about, but close enough to the genome that you can trace a variant’s effect through it.','That is the whole idea behind the genome-first approach in explainer 01.'],IB),350)}},
+
+{title:'Where the data already is',
+ text:'Most transcriptomics projects start by reusing someone else’s data. These are the repositories worth knowing by name: raw reads live in <b>SRA</b>, processed datasets in <b>GEO</b> and <b>ArrayExpress</b>, and the big curated atlases each cover a particular domain.',
+ hint:'GEO’s built-in GEO2R will run a differential expression analysis in the browser. It is convenient, with caveats we come back to in the RNA-Seq practical.',
+ async run(){base();
+  fade(lab(40,44,'Repositories',{col:IB,size:13,anchor:'start'}),300);
+  const r1=row([['GEO','Gene Expression Omnibus:','microarray, bulk, single-cell','and spatial, going back decades'],
+   ['ArrayExpress','The EBI’s European','counterpart to GEO'],
+   ['SRA','Sequence Read Archive:','the raw FASTQ files, for when','you want to reprocess from scratch']],{y:60,h:104,col:IB});
+  if(!await seq(r1,320))return;
+  fade(lab(40,210,'Curated atlases',{col:VIO,size:13,anchor:'start'}),300);
+  const r2=row([['GTEx','Paired genome and bulk','RNA-Seq from healthy','donors across tissues'],
+   ['TCGA','>20,000 primary tumours','with matched normals, and','other layers for a subset'],
+   ['Human Cell Atlas','Large-scale single-cell','atlases: whole organs and','reference cell types'],
+   ['CellxGene','Uniformly processed','single-cell datasets','(“cell by gene” matrices)'],
+   ['Single Cell Expression Atlas','The EBI’s single-cell','equivalent']],{y:226,h:104,col:VIO});
+  if(!await seq(r2,300))return;
+  fade(note(40,360,880,['Two things to check before you reuse a dataset','Is the processing comparable with yours (same reference, same pipeline, same normalisation)?','And is the metadata good enough to model the confounders: batch, sex, age, tissue, storage?'],IB),350)}},
+];
+player(steps,(i,s)=>s.run(),{dur:10000});
+
+</script>
+</body>
+</html>

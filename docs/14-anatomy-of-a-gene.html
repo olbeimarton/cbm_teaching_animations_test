@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anatomy of a gene: coding and non-coding</title>
+<style>
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD;--utr:#7B68EE;--bad:#FF0000;--good:#006400;--vio:#7B68EE}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.embed header{display:none}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dots{display:flex;gap:6px;margin-left:auto}
+.dot{width:12px;height:12px;padding:0;border-radius:50%;background:var(--line);border:none}
+.dot.on{background:var(--accent)}
+#cap{min-height:7em;margin-top:8px}
+#cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#cap h2{font-size:17px;margin:0 0 2px}
+#cap p{margin:0}
+#cap b{color:var(--accent)}
+.src{font-size:12px;color:var(--muted);margin-top:8px}
+.hint{font-size:12.5px;color:var(--accent);margin-top:6px;font-weight:600}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>Anatomy of a gene: coding and non-coding</h1><p>From enhancer to poly(A) tail, through splicing, and out into the non-coding RNA world.</p></header>
+<div class="stage"><svg id="svg" viewBox="0 0 960 560" role="img" aria-label="Structure of a gene and its RNA products"></svg></div>
+<div class="controls"><button id="prev">◀ Back</button><button id="play" class="primary">▶ Play</button><button id="next">Next ▶</button><button id="replay" title="Replay this step" aria-label="Replay this step">↻</button><div id="dots" class="dots"></div></div>
+<div id="cap" aria-live="polite"></div>
+<div id="hint" class="hint"></div>
+<div class="src">Gene-count figures are approximate GENCODE human annotation values; the exact numbers change with every release.</div>
+</div>
+<script>
+/* ---------- tiny animation engine (shared by all explainers) ---------- */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let GEN=0;const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function tween(ms,fn,delay=0){const g=GEN;return new Promise(res=>{let s=null;function f(now){if(g!==GEN)return;if(s===null)s=now+delay;let t=REDUCED?1:(now-s)/ms;if(t<0)return requestAnimationFrame(f);t=Math.min(1,t);fn(ease(t),t);t<1?requestAnimationFrame(f):res(true)}requestAnimationFrame(f)})}
+const sleep=ms=>tween(ms,()=>{});
+function fade(n,ms=500,d=0){n.style.opacity=0;return tween(ms,t=>n.style.opacity=t,d)}
+function grow(p,ms=700,d=0){const L=p.getTotalLength(),m=p.getAttribute('marker-end');p.removeAttribute('marker-end');p.style.strokeDasharray=L;p.style.strokeDashoffset=L;return tween(ms,t=>p.style.strokeDashoffset=L*(1-t),d).then(ok=>{if(ok){p.style.strokeDasharray=p.dataset.dash||'';if(m)p.setAttribute('marker-end',m)}return ok})}
+function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots=$('dots'),play=$('play');
+ steps.forEach((s,k)=>{const d=document.createElement('button');d.className='dot';d.title=s.title;d.setAttribute('aria-label','Step '+(k+1)+': '+s.title);d.onclick=()=>{stop();go(k)};dots.appendChild(d)});
+ function go(k){i=Math.max(0,Math.min(steps.length-1,k));GEN++;clearTimeout(timer);const s=steps[i];
+  $('cap').innerHTML=`<div class="stepno">Step ${i+1} of ${steps.length}</div><h2>${s.title}</h2><p>${s.text}</p>`;
+  $('hint').textContent=s.hint||'';
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));$('prev').disabled=i===0;$('next').disabled=i===steps.length-1;
+  draw(i,s);if(playing)timer=setTimeout(()=>i<steps.length-1?go(i+1):stop(),s.dur||dur)}
+ function stop(){playing=false;clearTimeout(timer);play.textContent='▶ Play'}
+ play.onclick=()=>{if(playing)return stop();playing=true;play.textContent='❚❚ Pause';go(i===steps.length-1?0:i)};
+ $('prev').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('replay').onclick=()=>go(i);
+ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+ go(0);return{go}}
+/* ---------------------------------------------------------------------- */
+
+const svg=$('svg'),IB='#0000CD',UTR='#7B68EE',VIO='#C71585',RED='#FF0000',GRN='#006400';
+
+function defs(){const d=el('defs',{},svg);
+ for(const [id,c] of [['ag','#4b5563'],['ab',IB],['ar',RED],['av',VIO],['agr',GRN]]){
+  const m=el('marker',{id,viewBox:'0 0 10 10',refX:8.5,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d);
+  el('path',{d:'M0,0 L10,5 L0,10 z',fill:c},m)}}
+
+// ---- the gene on the genome -------------------------------------------
+const FEATS=[
+ {k:'enh', x:26,  w:84, t:'Enhancer', c:VIO,  kind:'reg'},
+ {k:'sil', x:130, w:68, t:'Silencer', c:RED,  kind:'reg'},
+ {k:'prom',x:236, w:88, t:'Promoter', c:'#0000CD', kind:'reg'},
+ {k:'u5',  x:330, w:52, t:'5′UTR',    c:UTR,  kind:'utr'},
+ {k:'e1',  x:382, w:64, t:'Exon 1',   c:IB,   kind:'ex'},
+ {k:'i1',  x:446, w:78, t:'Intron 1', kind:'in'},
+ {k:'e2',  x:524, w:94, t:'Exon 2',   c:IB,   kind:'ex'},
+ {k:'i2',  x:618, w:78, t:'Intron 2', kind:'in'},
+ {k:'e3',  x:696, w:82, t:'Exon 3',   c:IB,   kind:'ex'},
+ {k:'u3',  x:778, w:74, t:'3′UTR',    c:UTR,  kind:'utr'}];
+const END=852;
+
+function drawGene(gy,{labels=true,regs=true,tss=true}={}){
+ const G={},root=el('g',{},svg);
+ el('line',{x1:10,y1:gy,x2:950,y2:gy,stroke:'#cbd5e1','stroke-width':3},root);
+ el('text',{x:10,y:gy+30,'font-size':11,fill:'#9ca3af',text:"5′ — genomic DNA — 3′"},root);
+ for(const f of FEATS){
+  if(f.kind==='reg'&&!regs)continue;
+  const g=el('g',{},root);G[f.k]=g;
+  if(f.kind==='in'){
+   const mx=f.x+f.w/2;
+   el('path',{d:`M${f.x},${gy} L${mx},${gy-16} L${f.x+f.w},${gy}`,fill:'none',stroke:'#94a3b8','stroke-width':2.4},g);
+   if(labels)el('text',{x:mx,y:gy-22,'text-anchor':'middle','font-size':10.5,fill:'#64748b',text:f.t},g);
+  }else{
+   const h=f.kind==='ex'?30:20,fo=f.kind==='reg'?.22:(f.kind==='utr'?.45:1);
+   el('rect',{x:f.x,y:gy-h/2,width:f.w,height:h,rx:4,fill:f.c,'fill-opacity':fo,stroke:f.c,'stroke-width':f.kind==='reg'?1.6:1},g);
+   if(f.kind==='reg'&&f.k!=='prom')g.firstChild.setAttribute('stroke-dasharray','5 3');
+   if(labels)el('text',{x:f.x+f.w/2,y:f.kind==='ex'?gy+5:gy+4,'text-anchor':'middle','font-size':11,'font-weight':600,
+     fill:f.kind==='reg'?f.c:(f.kind==='ex'?'#fff':'#000080'),text:f.t},g);
+  }}
+ if(tss){const x=330,g=el('g',{},root);G.tss=g;
+  el('path',{d:`M${x},${gy-18} L${x},${gy-44} L${x+34},${gy-44}`,fill:'none',stroke:IB,'stroke-width':2.4,'marker-end':'url(#ab)'},g);
+  el('text',{x:x+4,y:gy-50,'font-size':11,'font-weight':700,fill:IB,text:'TSS (+1)'},g);}
+ G._root=root;return G}
+
+// ---- RNA laid out as a row of segments --------------------------------
+function laySegs(y,x0,segs,{h=26,labels=true,cap=false,tail=false}={}){
+ const out=[],root=el('g',{},svg);let x=x0;
+ if(cap){const g=el('g',{},root);el('circle',{cx:x-16,cy:y,r:11,fill:GRN,'fill-opacity':.18,stroke:GRN},g);
+  el('text',{x:x-16,y:y+4,'text-anchor':'middle','font-size':9,'font-weight':700,fill:GRN,text:'m7G'},g);out.cap=g}
+ for(const s of segs){const g=el('g',{},root),hh=s.kind==='utr'?h-8:h;
+  el('rect',{x,y:y-hh/2,width:s.w,height:hh,rx:4,fill:s.c,'fill-opacity':s.kind==='utr'?.45:1,stroke:s.c},g);
+  if(labels)el('text',{x:x+s.w/2,y:y+4,'text-anchor':'middle','font-size':10.5,'font-weight':600,fill:s.kind==='utr'?'#000080':'#fff',text:s.t},g);
+  out.push({k:s.k,g,x,w:s.w,seg:s});x+=s.w}
+ if(tail){const g=el('g',{},root);
+  el('path',{d:`M${x},${y} q 12,-10 24,0 q 12,10 24,0 q 12,-10 24,0`,fill:'none',stroke:GRN,'stroke-width':2.4},g);
+  el('text',{x:x+40,y:y-14,'text-anchor':'middle','font-size':10,'font-weight':700,fill:GRN,text:'poly(A)'},g);out.tail=g}
+ out.root=root;out.end=x;return out}
+const PRE=()=>FEATS.filter(f=>['utr','ex','in'].includes(f.kind)).map(f=>({...f,c:f.kind==='in'?'#cbd5e1':f.c,t:f.kind==='in'?'intron':f.t}));
+const MAT=()=>FEATS.filter(f=>['utr','ex'].includes(f.kind)).map(f=>({...f}));
+
+function lab(x,y,t,{col='#374151',anchor='middle',size=11.5,weight=600,italic=false}={}){
+ return el('text',{x,y,'text-anchor':anchor,'font-size':size,'font-weight':weight,'font-style':italic?'italic':'normal',fill:col,text:t},svg)}
+function note(x,y,w,lines,col=IB){const g=el('g',{},svg);
+ el('rect',{x,y,width:w,height:22+lines.length*15,rx:8,fill:'#fff',stroke:col,'stroke-opacity':.5},g);
+ lines.forEach((l,j)=>el('text',{x:x+10,y:y+20+j*15,'font-size':11.5,'font-weight':j?400:700,fill:j?'#1f2937':col,text:l},g));
+ return g}
+function base(){svg.replaceChildren();defs();$('svg').style.cursor='default'}
+function arrow(d,col=IB,mk='ab',w=2.2,dash=''){const p=el('path',{d,fill:'none',stroke:col,'stroke-width':w,'marker-end':`url(#${mk})`},svg);
+ if(dash){p.dataset.dash=dash;p.style.strokeDasharray=dash}return p}
+
+// ---- the non-coding RNA gallery (step 8) ------------------------------
+const NC=[
+ {k:'miRNA',size:'~22 nt',where:'Nucleus → cytoplasm',col:IB,
+  what:['Cut out of a hairpin precursor by Drosha and Dicer, then loaded','into Argonaute to form RISC. It base-pairs with short sites,','usually in the 3′UTR of target mRNAs, and represses them.'],
+  eg:'One miRNA can tune hundreds of mRNAs; miR-21 is studied in many cancers.'},
+ {k:'lncRNA',size:'>200 nt',where:'Mostly nucleus',col:VIO,
+  what:['Capped, spliced and polyadenylated like an mRNA, but with no','reliable open reading frame. Acts as a scaffold or guide that','brings chromatin modifiers to particular loci.'],
+  eg:'XIST coats one X chromosome and silences it; expression is highly tissue-specific.'},
+ {k:'snRNA',size:'~100–200 nt',where:'Nucleus',col:'#006400',
+  what:['U1, U2, U4, U5 and U6 are the RNA core of the spliceosome,','the machine that does the splicing in step 4. U1 recognises','the 5′ splice site, U2 the branch point.'],
+  eg:'Without snRNAs there is no splicing, so no multi-exon mRNA at all.'},
+ {k:'snoRNA',size:'~60–300 nt',where:'Nucleolus',col:'#000080',
+  what:['Guide RNAs that pick the exact nucleotide of a ribosomal RNA to','be chemically modified: C/D box guides 2′-O-methylation,','H/ACA box guides pseudouridylation.'],
+  eg:'Many are encoded inside the introns of other genes: the “junk” is doing work.'},
+ {k:'piRNA',size:'~24–32 nt',where:'Germ cells',col:'#FF4500',
+  what:['Works with PIWI proteins to recognise and silence transposable','elements in the germline, both by cutting their transcripts and','by directing repressive marks to their DNA.'],
+  eg:'Protects the genome you pass on; loss of piRNA pathways causes infertility.'},
+ {k:'circRNA',size:'variable',where:'Cytoplasm',col:'#7B68EE',
+  what:['Made by back-splicing: a downstream splice donor joins an','upstream acceptor, giving a covalently closed loop with no free','ends, so exonucleases cannot chew it: it is unusually stable.'],
+  eg:'Can sponge up miRNAs; its stability makes it attractive as a blood biomarker.'}];
+let ncSel=0,ncCards=[],ncPanel=null;
+function ncDraw(){
+ if(ncPanel)ncPanel.remove();
+ ncCards.forEach((c,j)=>{c.rect.setAttribute('stroke-width',j===ncSel?2.6:1.2);
+  c.rect.setAttribute('fill',j===ncSel?NC[j].col:'#fff');c.rect.setAttribute('fill-opacity',j===ncSel?.12:1);
+  c.name.setAttribute('font-size',j===ncSel?15:14)});
+ const d=NC[ncSel];ncPanel=el('g',{},svg);
+ el('rect',{x:26,y:300,width:908,height:150,rx:12,fill:'#fff',stroke:d.col,'stroke-width':1.6},ncPanel);
+ el('rect',{x:26,y:300,width:908,height:5,rx:2,fill:d.col},ncPanel);
+ el('text',{x:46,y:336,'font-size':17,'font-weight':700,fill:d.col,text:d.k},ncPanel);
+ el('text',{x:46+d.k.length*11+28,y:336,'font-size':12,fill:'#6b7280',text:d.size+' · '+d.where},ncPanel);
+ d.what.forEach((l,j)=>el('text',{x:46,y:362+j*18,'font-size':12.5,text:l},ncPanel));
+ el('text',{x:46,y:430,'font-size':12,'font-style':'italic',fill:d.col,text:d.eg},ncPanel);
+ fade(ncPanel,250)}
+function ncGallery(){
+ ncCards=[];const w=140,gap=12;
+ NC.forEach((d,j)=>{const x=26+j*(w+gap),y=200,g=el('g',{},svg);
+  g.style.cursor='pointer';g.onclick=()=>{ncSel=j;ncDraw()};
+  const rect=el('rect',{x,y,width:w,height:68,rx:10,fill:'#fff',stroke:d.col,'stroke-width':1.2},g);
+  const name=el('text',{x:x+w/2,y:y+30,'text-anchor':'middle','font-size':14,'font-weight':700,fill:d.col,text:d.k},g);
+  el('text',{x:x+w/2,y:y+50,'text-anchor':'middle','font-size':11,fill:'#6b7280',text:d.size},g);
+  ncCards.push({g,rect,name})});
+ ncDraw()}
+
+// ---- alternative splicing mini-tracks (step 6) ------------------------
+function miniIso(y,label,pattern,col=IB){
+ // pattern: array of {w,c,kind}
+ const g=el('g',{},svg);
+ el('text',{x:26,y:y+4,'font-size':11.5,'font-weight':600,fill:col,text:label},g);
+ let x=212;
+ for(const s of pattern){
+  if(s.kind==='gap'){el('line',{x1:x,y1:y,x2:x+s.w,y2:y,stroke:'#cbd5e1','stroke-width':2,'stroke-dasharray':'4 3'},g)}
+  else{const h=s.kind==='utr'?14:22;el('rect',{x,y:y-h/2,width:s.w,height:h,rx:3,fill:s.c||col,stroke:s.c||col},g)}
+  x+=s.w}
+ return g}
+
+const steps=[
+{title:'A gene is more than the bit that codes',
+ text:'A protein-coding gene is a stretch of DNA with parts that do different jobs. The <b>promoter</b> is where transcription starts; <b>enhancers</b> and <b>silencers</b> turn it up or down and can sit tens of kilobases away; the transcribed region is split into <b>exons</b> and <b>introns</b>; and the first and last exons carry untranslated regions, the <b>5′UTR</b> and <b>3′UTR</b>. Only part of the gene ever becomes protein.',
+ async run(){base();const G=drawGene(260,{});Object.values(G).forEach(g=>{if(g!==G._root)g.style.opacity=0});
+  const order=['enh','sil','prom','tss','u5','e1','i1','e2','i2','e3','u3'];
+  for(const k of order){if(G[k]&&!await fade(G[k],300))return}
+  fade(note(26,340,440,['Not transcribed','Enhancers and silencers are regulatory DNA. They are part of the','gene’s control, but they are never copied into the mRNA.'],VIO),350);
+  fade(note(494,340,440,['Transcribed','Everything from the TSS to the poly(A) site is copied into RNA:','both UTRs, all exons and all introns.'],IB),400)}},
+
+{title:'The promoter, and the elements that talk to it',
+ text:'<b>Transcription factors</b> bind short motifs in the promoter and recruit RNA polymerase II, which starts at the <b>transcription start site</b> (position +1). An enhancer bound by activators loops round through 3D space to contact that promoter. That is what makes Hi-C data useful when a GWAS hit lands in “empty” DNA. A silencer does the opposite, recruiting repressors.',
+ hint:'Links to the epigenomics section: ATAC-Seq finds open promoters and enhancers, ChIP-Seq finds what is bound there, Hi-C finds which enhancer talks to which promoter.',
+ async run(){base();const G=drawGene(300,{});
+  const E=FEATS[0],S=FEATS[1],P=FEATS[2];
+  const loop=arrow(`M${E.x+E.w/2},${300-14} C${E.x+E.w/2},${170} ${P.x+20},${170} ${P.x+30},${300-12}`,VIO,'av',2.6);
+  if(!await grow(loop,900))return;
+  fade(lab(30,160,'enhancer–promoter loop (can span 10s–100s of kb)',{col:VIO,anchor:'start'}),300);
+  for(let j=0;j<3;j++){const x=E.x+14+j*22;const c=el('circle',{cx:x,cy:286,r:9,fill:VIO,'fill-opacity':.35,stroke:VIO},svg);
+   if(!await fade(c,220))return}
+  const sl=arrow(`M${S.x+S.w/2},${300-12} C${S.x+S.w/2},${226} ${P.x+8},${226} ${P.x+16},${300-12}`,RED,'ar',2.2,'5 4');
+  if(!await grow(sl,650))return;
+  fade(lab((S.x+P.x)/2,218,'silencer → repressors',{col:RED}),250);
+  const pol=el('g',{},svg);
+  el('ellipse',{cx:P.x+70,cy:272,rx:30,ry:19,fill:IB,'fill-opacity':.18,stroke:IB,'stroke-width':1.8},pol);
+  el('text',{x:P.x+70,y:276,'text-anchor':'middle','font-size':11,'font-weight':700,fill:IB,text:'Pol II'},pol);
+  if(!await fade(pol,400))return;
+  fade(note(430,390,504,['The core promoter','Short motifs such as the TATA box and CpG islands sit within','~100 bp of the TSS. They set where and how often Pol II starts,','and a variant here can change expression without changing protein.'],IB),350)}},
+
+{title:'Transcription: the pre-mRNA is a copy of everything',
+ text:'RNA polymerase II runs from the TSS to the poly(A) site and copies the whole transcribed region, <b>introns included</b>. The transcript gets a <b>m7G cap</b> at the 5′ end and a <b>poly(A) tail</b> at the 3′ end. At this point the RNA still contains the introns, so it is called pre-mRNA.',
+ async run(){base();drawGene(190,{labels:true,regs:false});
+  const bar=el('rect',{x:330,y:176,width:0,height:28,rx:4,fill:IB,'fill-opacity':.12,stroke:IB,'stroke-dasharray':'4 3'},svg);
+  if(!await tween(1400,t=>bar.setAttribute('width',(END-330)*t)))return;
+  fade(lab(591,152,'Pol II transcribes from TSS to poly(A) site',{col:IB,size:12.5}),200);
+  const r=laySegs(330,346,PRE(),{cap:true,tail:true});r.root.style.opacity=0;
+  if(!await fade(r.root,500))return;
+  fade(lab(140,330,'pre-mRNA',{col:IB,size:14,anchor:'start'}),200);
+  fade(note(26,420,908,['What the pre-mRNA contains','5′ cap · 5′UTR · exon 1 · intron 1 · exon 2 · intron 2 · exon 3 · 3′UTR · poly(A) tail.','The cap and tail are added post-transcriptionally: they are not encoded in the DNA, which is why you will not find them in the genome sequence.'],IB),400)}},
+
+{title:'Splicing: introns out, exons joined',
+ text:'The <b>spliceosome</b>, built around the snRNAs you will meet in the last step, recognises the splice sites at each intron boundary, cuts the introns out and joins the exons together. The result is the <b>mature mRNA</b>: cap, 5′UTR, a continuous run of exon sequence, 3′UTR, tail. This is why a gene’s exons can be scattered over 100 kb of DNA while its mRNA is only 2 kb long.',
+ async run(){base();drawGene(150,{labels:false,regs:false});
+  const r=laySegs(280,346,PRE(),{cap:true,tail:true});
+  fade(lab(140,266,'pre-mRNA',{col:IB,size:13,anchor:'start'}),200);
+  await sleep(500);
+  // mark splice sites
+  const ticks=[];
+  for(const p of r.filter(s=>s.seg.kind==='in')){
+   for(const xx of [p.x,p.x+p.w]){const tk=el('path',{d:`M${xx},${280-22} L${xx},${280-34}`,stroke:RED,'stroke-width':2.4},svg);ticks.push(tk);if(!await fade(tk,180))return}}
+  fade(lab(591,232,'splice sites: GU at the 5′ end of the intron, AG at the 3′ end',{col:RED,size:11.5}),250);
+  await sleep(400);
+  // the introns are cut out and drop away, leaving gaps between the exons
+  const outs=r.filter(p=>p.seg.kind==='in').map(p=>p.g);
+  const ok=await tween(1000,t=>{for(const g of outs){g.style.opacity=1-t;g.setAttribute('transform',`translate(0,${44*t})`)}
+   for(const k of ticks)k.style.opacity=1-t});
+  if(!ok)return;
+  fade(lab(591,350,'introns are degraded (some release snoRNAs and miRNAs first)',{col:'#64748b',size:11,italic:true}),200);
+  const m=laySegs(410,346,MAT(),{cap:true,tail:true});m.root.style.opacity=0;
+  if(!await fade(m.root,500))return;
+  fade(lab(140,396,'mature mRNA',{col:IB,size:13,anchor:'start'}),200);
+  fade(note(26,470,908,['Why this matters in the file formats','In a GTF, one gene has many exon lines and the transcript is the sum of them; a read spanning two exons aligns with a gap (the N operation in a CIGAR string).'],IB),350)}},
+
+{title:'Translation: only the CDS becomes protein',
+ text:'The ribosome loads at the cap, scans to the <b>start codon</b> (AUG) and translates until it reaches a <b>stop codon</b>. That stretch is the <b>coding sequence</b>, or CDS. The UTRs are transcribed but never translated, and they are not spare parts: the 5′UTR controls how efficiently the ribosome loads, and the 3′UTR carries the miRNA binding sites and signals that set how long the mRNA survives.',
+ async run(){base();
+  const m=laySegs(220,346,MAT(),{cap:true,tail:true,h:30});
+  const e1=m.find(s=>s.k==='e1'),e3=m.find(s=>s.k==='e3');
+  const sx=e1.x+6,ex=e3.x+e3.w-6;
+  const cds=el('rect',{x:sx,y:200,width:ex-sx,height:40,rx:5,fill:'none',stroke:GRN,'stroke-width':2.4,'stroke-dasharray':'6 4'},svg);
+  if(!await fade(cds,450))return;
+  fade(lab((sx+ex)/2,190,'coding sequence (CDS)',{col:GRN,size:12.5}),200);
+  fade(lab(sx,266,'AUG start',{col:GRN,size:11}),200);fade(lab(ex,266,'stop codon',{col:GRN,size:11}),250);
+  const rib=el('g',{},svg);
+  el('ellipse',{cx:0,cy:220,rx:22,ry:15,fill:GRN,'fill-opacity':.2,stroke:GRN,'stroke-width':1.8},rib);
+  el('text',{x:0,y:224,'text-anchor':'middle','font-size':10,'font-weight':700,fill:GRN,text:'rib'},rib);
+  rib.setAttribute('transform',`translate(${sx},0)`);
+  const beads=el('g',{},svg);
+  if(!await tween(1800,t=>{const x=sx+(ex-sx)*t;rib.setAttribute('transform',`translate(${x},0)`);
+   const want=Math.floor(t*14);while(beads.childElementCount<want){const j=beads.childElementCount;
+    el('circle',{cx:300+j*22,cy:330+(j%2?7:-7),r:8,fill:GRN,'fill-opacity':.3,stroke:GRN},beads)}
+   svg.appendChild(beads)}))return;
+  fade(lab(460,372,'polypeptide',{col:GRN,size:12.5}),200);
+  fade(note(26,420,440,['5′UTR','Ribosome loading and scanning. Can hold upstream ORFs and','structures that throttle how much protein you get.'],UTR),300);
+  fade(note(494,420,440,['3′UTR','miRNA binding sites, stability and localisation signals, and the','poly(A) signal. Often the longest part of the mRNA.'],UTR),350)}},
+
+{title:'Alternative splicing: one gene, many transcripts',
+ text:'The spliceosome does not have to make the same choices every time. By skipping an exon, shifting a splice site, keeping an intron or choosing between mutually exclusive exons, one gene produces several <b>isoforms</b>, often with different protein products, different stability or different tissue distribution. The great majority of our multi-exon genes are alternatively spliced. That is what breaks “one gene, one protein”, and it is where <b>long reads</b> earn their keep: they show the whole isoform rather than fragments of it.',
+ hint:'This is the direct link to explainer 07: short reads tell you an exon is present, long reads tell you which exons travel together in the same molecule.',
+ async run(){base();
+  fade(lab(26,40,'The canonical transcript',{col:IB,size:13,anchor:'start'}),300);
+  const E=(w,c)=>({w,c,kind:'ex'}),U=w=>({w,c:UTR,kind:'utr'}),G=w=>({w,kind:'gap'});
+  const rows=[
+   [70,'Canonical',[U(40),E(60),G(60),E(90),G(60),E(80),U(50)]],
+   [140,'Exon skipping',[U(40),E(60),G(210),E(80),U(50)]],
+   [200,'Alternative 5′ site',[U(40),E(92),G(28),E(90),G(60),E(80),U(50)]],
+   [260,'Alternative 3′ site',[U(40),E(60),G(60),E(118),G(32),E(80),U(50)]],
+   [320,'Intron retention',[U(40),E(60),E(60,'#94a3b8'),E(90),G(60),E(80),U(50)]],
+   [380,'Mutually exclusive',[U(40),E(60),G(60),E(90,'#C71585'),G(60),E(80,'#cbd5e1'),U(50)]]];
+  for(const [y,t,p] of rows){const g=miniIso(y,t,p);if(!await fade(g,320))return}
+  fade(lab(212,415,'grey = retained intron · pink/grey pair = only one of the two is used',{col:'#64748b',size:11,anchor:'start',italic:true}),200);
+  fade(note(26,440,908,['Consequences you will see in the data','Isoform-level quantification needs a transcript annotation (salmon, kallisto) or long reads.','A variant at a splice site can delete a whole exon from the protein. Splice-site mutations are a common disease mechanism.'],IB),350)}},
+
+{title:'Non-coding genes have the same anatomy',
+ text:'A non-coding gene is transcribed in exactly the same way: it has a promoter, a TSS, exons and introns, a cap and often a tail. What it lacks is a reliable <b>open reading frame</b>: the RNA itself is the functional product. Human annotation now lists roughly as many long non-coding RNA genes as protein-coding ones. So “the genome is 2% genes” is a statement about coding sequence, not about function.',
+ async run(){base();
+  drawGene(170,{labels:true,regs:false});
+  fade(lab(140,120,'non-coding gene: same parts, no CDS',{col:VIO,size:13,anchor:'start'}),300);
+  const m=laySegs(290,346,MAT().map(s=>({...s,c:s.kind==='utr'?'#e58bc2':VIO})),{cap:true,tail:true});
+  m.root.style.opacity=0;if(!await fade(m.root,500))return;
+  fade(lab(140,276,'functional RNA',{col:VIO,size:13,anchor:'start'}),200);
+  const x=el('g',{},svg);
+  el('rect',{x:600,y:328,width:244,height:38,rx:8,fill:'#fff',stroke:'#9ca3af','stroke-dasharray':'5 4'},x);
+  el('text',{x:736,y:352,'text-anchor':'middle','font-size':12.5,fill:'#6b7280',text:'no protein product'},x);
+  el('path',{d:'M500,308 L590,340',stroke:'#9ca3af','stroke-width':2,'stroke-dasharray':'4 3'},x);
+  el('path',{d:'M616,339 L634,357 M634,339 L616,357',stroke:RED,'stroke-width':2.6},x);
+  if(!await fade(x,400))return;
+  fade(note(26,400,440,['Roughly, in current human annotation','~20,000 protein-coding genes','~20,000 long non-coding RNA genes','plus thousands of small RNA genes'],VIO),350);
+  fade(note(494,400,440,['Why they are harder to work with','Low expression, poor sequence conservation and strongly','tissue-specific, so they are easy to miss and easy to','mis-annotate. Numbers shift with every annotation release.'],VIO),400)}},
+
+{title:'The non-coding RNA zoo',
+ text:'These are the classes you will meet in a transcriptomics result. They differ in size, where they are made and what they act on, but they share one thing: the RNA is the end product. Click any card to read about it.',
+ hint:'Click a card above to switch. Each class is detected differently: miRNA and piRNA need small-RNA library prep, lncRNA comes out of standard total-RNA RNA-Seq, and circRNA needs reads across the back-splice junction.',
+ async run(){base();
+  fade(lab(26,46,'Non-coding RNA classes: click one',{col:IB,size:14,anchor:'start'}),300);
+  fade(lab(26,78,'All of these are transcribed from genes with promoters and exons. None of them is translated.',{col:'#64748b',size:12,anchor:'start',weight:400}),100);
+  const strand=el('g',{},svg);
+  el('path',{d:'M26,130 q 20,-16 40,0 q 20,16 40,0 q 20,-16 40,0 q 20,16 40,0 q 20,-16 40,0',fill:'none',stroke:IB,'stroke-width':2.4},strand);
+  el('text',{x:240,y:135,'font-size':12,'font-weight':600,fill:IB,text:'the RNA itself is the functional molecule'},strand);
+  fade(strand,400);
+  ncGallery()}},
+];
+player(steps,(i,s)=>s.run(),{dur:10000});
+</script>
+</body>
+</html>

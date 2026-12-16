@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Reading histone marks: H3K36me3</title>
 <style>
-:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5;--hi:#f59e0b;--bad:#dc2626;--good:#16a34a}
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD;--hi:#FF4500;--bad:#FF0000;--good:#006400}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:12px 14px}
@@ -28,7 +28,7 @@ button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
 #cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
 #cap h2{font-size:17px;margin:0 0 2px}
 #cap p{margin:0}
-.try{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:8px 10px;border:1px dashed #c7d2fe;border-radius:10px;background:#eef2ff}
+.try{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px;padding:8px 10px;border:1px dashed #ccccf5;border-radius:10px;background:#f0f0fb}
 .try input{width:120px;font-family:ui-monospace,Menlo,monospace}
 .try .lab{font-weight:600;font-size:14px}
 #msg{font-size:13px;color:var(--bad)}
@@ -72,9 +72,9 @@ const svg=$('svg');
 // Human histone H3 N-terminal tail, residues 1-40 (numbering excludes the initiator Met)
 const H3='ARTKQTARKSTGGKAPRKQLATKAARKSAPATGGVKKPHR';
 const AA={A:'alanine',R:'arginine',T:'threonine',K:'lysine',Q:'glutamine',S:'serine',G:'glycine',P:'proline',L:'leucine',V:'valine',H:'histidine'};
-const MOD={me:{name:'methylation',col:'#f59e0b',lab:'me',grp:'methyl'},ac:{name:'acetylation',col:'#10b981',lab:'ac',grp:'acetyl'},ph:{name:'phosphorylation',col:'#ef4444',lab:'P',grp:'phosphate'},ub:{name:'ubiquitination',col:'#8b5cf6',lab:'ub',grp:'ubiquitin'}};
+const MOD={me:{name:'methylation',col:'#FF4500',lab:'me',grp:'methyl'},ac:{name:'acetylation',col:'#006400',lab:'ac',grp:'acetyl'},ph:{name:'phosphorylation',col:'#C71585',lab:'P',grp:'phosphate'},ub:{name:'ubiquitination',col:'#7B68EE',lab:'ub',grp:'ubiquitin'}};
 const MEANING={H3K4me3:'active promoters',H3K4me1:'enhancers (primed or active)',H3K27ac:'active enhancers and promoters',H3K27me3:'Polycomb-repressed genes',H3K9me3:'constitutive heterochromatin (silenced)',H3K9me2:'repressed chromatin',H3K36me3:'bodies of actively transcribed genes',H3K9ac:'active promoters',H3S10ph:'mitosis / chromosome condensation',H3K79me2:'transcribed gene bodies'};
-const HC={H2A:'#f472b6',H2B:'#fb923c',H3:'#60a5fa',H4:'#34d399'};
+const HC={H2A:'#C71585',H2B:'#FF4500',H3:'#7B68EE',H4:'#006400'};
 const bx=p=>925-(p-1)*17, by=p=>215+7*Math.sin(p*.55);
 const NC={x:140,y:215};
 let B=[];
@@ -100,10 +100,10 @@ function nucleosome(){const g=el('g',{},svg);
 
 function tail(n=40){const g=el('g',{},svg);B=[];
  const pts=[`${NC.x+34},${NC.y-19}`];for(let p=40;p>=1;p--)pts.push(`${bx(p)},${by(p)}`);
- el('polyline',{points:pts.join(' '),fill:'none',stroke:'#93c5fd','stroke-width':3},g);
- for(let p=1;p<=40;p++){const b=el('g',{},g);el('circle',{cx:bx(p),cy:by(p),r:8.5,fill:'#dbeafe',stroke:'#60a5fa','stroke-width':1.5},b);
+ el('polyline',{points:pts.join(' '),fill:'none',stroke:'#a6a6eb','stroke-width':3},g);
+ for(let p=1;p<=40;p++){const b=el('g',{},g);el('circle',{cx:bx(p),cy:by(p),r:8.5,fill:'#e6e6fa',stroke:'#7B68EE','stroke-width':1.5},b);
   el('text',{x:bx(p),y:by(p)+3.5,'text-anchor':'middle','font-size':10,'font-weight':600,text:H3[p-1]},b);B[p]=b}
- el('text',{x:bx(1)+2,y:by(1)-20,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#1d4ed8',text:'N-terminus'},g);
+ el('text',{x:bx(1)+2,y:by(1)-20,'text-anchor':'middle','font-size':11,'font-weight':700,fill:'#000080',text:'N-terminus'},g);
  el('text',{x:bx(40),y:by(40)+40,'text-anchor':'middle','font-size':11,fill:'#6b7280',text:'→ into histone core'},g);
  return g}
 
@@ -116,9 +116,9 @@ function chipRow(m,hi){const g=el('g',{},svg);chips=[];
  if(m.mod==='me')parts.push({t:String(m.n),d:['','mono-','di-','tri-'][m.n]+'methylated'});
  const W=parts.map(p=>Math.max(52,p.t.length*20+24));const tot=W.reduce((a,b)=>a+b,0)+8*(W.length-1);let x=480-tot/2;
  parts.forEach((p,k)=>{const c=el('g',{},g);const on=hi===k||hi==='all';
-  el('rect',{x,y:22,width:W[k],height:44,rx:9,fill:on?'#4f46e5':'#fff',stroke:on?'#4f46e5':'#c7d2fe','stroke-width':1.5},c);
-  el('text',{x:x+W[k]/2,y:52,'text-anchor':'middle','font-size':24,'font-weight':800,fill:on?'#fff':'#312e81','font-family':'ui-monospace,Menlo,monospace',text:p.t},c);
-  if(on&&hi!=='all')el('text',{x:x+W[k]/2,y:86,'text-anchor':'middle','font-size':13,'font-weight':600,fill:'#4338ca',text:p.d},c);
+  el('rect',{x,y:22,width:W[k],height:44,rx:9,fill:on?'#0000CD':'#fff',stroke:on?'#0000CD':'#ccccf5','stroke-width':1.5},c);
+  el('text',{x:x+W[k]/2,y:52,'text-anchor':'middle','font-size':24,'font-weight':800,fill:on?'#fff':'#000080','font-family':'ui-monospace,Menlo,monospace',text:p.t},c);
+  if(on&&hi!=='all')el('text',{x:x+W[k]/2,y:86,'text-anchor':'middle','font-size':13,'font-weight':600,fill:'#000080',text:p.d},c);
   chips.push(c);x+=W[k]+8});
  return g}
 
@@ -129,12 +129,12 @@ function addMods(m,count,anim=true){const md=MOD[m.mod];const x=bx(m.pos),y=by(m
   el('text',{x:X,y:Y+3.5,'text-anchor':'middle','font-size':9,'font-weight':700,fill:'#fff',text:md.lab},g);
   if(anim)fade(g,400,k*350);out.push(g)});return out}
 
-function hiliteRes(p,col='#f59e0b'){const c=B[p].querySelector('circle');c.setAttribute('fill','#fef3c7');c.setAttribute('stroke',col);c.setAttribute('stroke-width',3);c.setAttribute('r',10.5)}
-function hiliteH3(){svg.querySelectorAll('[data-h]').forEach(g=>{if(g.dataset.h!=='H3')g.style.opacity=.3;else g.querySelector('circle').setAttribute('stroke','#1d4ed8')})}
+function hiliteRes(p,col='#FF4500'){const c=B[p].querySelector('circle');c.setAttribute('fill','#ffe9de');c.setAttribute('stroke',col);c.setAttribute('stroke-width',3);c.setAttribute('r',10.5)}
+function hiliteH3(){svg.querySelectorAll('[data-h]').forEach(g=>{if(g.dataset.h!=='H3')g.style.opacity=.3;else g.querySelector('circle').setAttribute('stroke','#000080')})}
 
 const M0=parse('H3K36me3');
 function full(m,{hi='all',count=m.n,anim=false}={}){svg.replaceChildren();nucleosome();tail();ruler();chipRow(m,hi);hiliteRes(m.pos);addMods(m,count,anim);
- if(hi==='all'){const t=el('text',{x:bx(m.pos),y:by(m.pos)+52,'text-anchor':'middle','font-size':13,'font-weight':600,fill:'#4338ca',text:`${m.name}: ${MEANING[m.name]||'see the literature for its function'}`},svg);
+ if(hi==='all'){const t=el('text',{x:bx(m.pos),y:by(m.pos)+52,'text-anchor':'middle','font-size':13,'font-weight':600,fill:'#000080',text:`${m.name}: ${MEANING[m.name]||'see the literature for its function'}`},svg);
   const bb=t.getBBox();if(bb.x+bb.width>950)t.setAttribute('x',950-bb.width/2);if(bb.x<230)t.setAttribute('x',230+bb.width/2)}}
 
 const steps=[
@@ -147,10 +147,10 @@ const steps=[
   for(let p=40;p>=1;p--)fade(B[p],250,(40-p)*35)}},
 {title:'"K": which amino acid',text:'The letter is the standard one-letter amino-acid code: <b>K = lysine</b> (others you will see are R = arginine, S = serine, T = threonine). The H3 tail has many lysines, so the letter alone is not enough.',
  async run(){svg.replaceChildren();nucleosome();hiliteH3();tail();ruler();chipRow(M0,1);let k=0;
-  for(let p=1;p<=40;p++)if(H3[p-1]==='K'){const c=B[p].querySelector('circle');tween(300,t=>{c.setAttribute('r',8.5+2*t);c.setAttribute('stroke-width',1.5+1.5*t);c.setAttribute('stroke','#f59e0b')},k++*180)}}},
+  for(let p=1;p<=40;p++)if(H3[p-1]==='K'){const c=B[p].querySelector('circle');tween(300,t=>{c.setAttribute('r',8.5+2*t);c.setAttribute('stroke-width',1.5+1.5*t);c.setAttribute('stroke','#FF4500')},k++*180)}}},
 {title:'"36": position along the tail',text:'The number counts residues from the <b>N-terminal end</b> of the protein (the free end of the tail). Position 36 is a lysine, so <b>K36</b> pins down exactly one residue.',dur:9000,
  async run(){svg.replaceChildren();nucleosome();hiliteH3();tail();ruler();chipRow(M0,2);
-  const cur=el('circle',{r:12,fill:'none',stroke:'#4f46e5','stroke-width':3},svg);const lab=el('text',{'text-anchor':'middle','font-size':12,'font-weight':700,fill:'#4f46e5'},svg);
+  const cur=el('circle',{r:12,fill:'none',stroke:'#0000CD','stroke-width':3},svg);const lab=el('text',{'text-anchor':'middle','font-size':12,'font-weight':700,fill:'#0000CD'},svg);
   await tween(3200,(e,t)=>{const p=Math.max(1,Math.min(36,Math.round(1+35*t)));cur.setAttribute('cx',bx(p));cur.setAttribute('cy',by(p));lab.setAttribute('x',bx(p));lab.setAttribute('y',by(p)-18);lab.textContent=p});
   hiliteRes(36)}},
 {title:'"me": the modification',text:'Next comes the chemical group added: <b>me</b> = methylation. You will also see <b>ac</b> (acetylation), <b>ph</b> (phosphorylation) and <b>ub</b> (ubiquitination). Broadly, acetylation opens chromatin; the effect of methylation depends on which residue is marked.',

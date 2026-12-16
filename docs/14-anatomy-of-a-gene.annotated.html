@@ -1,0 +1,859 @@
+<!DOCTYPE html>
+<!--
+===============================================================================
+ ANNOTATED SOURCE: 14-anatomy-of-a-gene.html
+===============================================================================
+ This file is a commented copy of 14-anatomy-of-a-gene.html. The markup, the
+ styles, the animation code and every word of on-screen text are identical to
+ the production file; the only difference is the comments. It is here so the
+ explainer can be modified by hand later without reverse-engineering it.
+ The production file carries no comments so that it stays small.
+
+ If you edit this file and want the change to go live, copy it over
+ 14-anatomy-of-a-gene.html and strip the comments, or (simpler) make the same
+ edit in both. Nothing links to this annotated copy, and index.html does not
+ list it, so it is safe to leave in the folder.
+
+ HOW THE WHOLE THING IS PUT TOGETHER
+ -----------------------------------
+ One HTML file, no libraries, no network requests, no tracking. It contains:
+
+   1. <style>      all the page styling, driven by CSS custom properties
+   2. <body>       a fixed skeleton: header, one <svg> "stage", the control
+                   row, the caption box and the hint line
+   3. <script>     part A: a small animation engine shared by all 14 explainers
+                   part B: drawing helpers specific to gene diagrams
+                   part C: the `steps` array, one object per step of the story
+                   part D: one call to player() that wires it all up
+
+ The key idea: the <svg> is empty in the markup. Every step completely clears
+ it and redraws from scratch. There is no incremental state to get wrong, so
+ clicking the step dots in any order always produces the right picture.
+
+ COORDINATE SYSTEM
+ -----------------
+ The SVG has viewBox "0 0 960 560", so all drawing code works in a fixed
+ 960 x 560 space no matter how wide the browser window is. CSS scales the
+ whole thing (`width:100%;height:auto`). That means:
+   - x = 0 is the left edge, x = 960 the right edge
+   - y = 0 is the TOP, y = 560 the bottom (y grows downwards)
+   - "font-size:12" means 12 units in that space, not 12 screen pixels
+ If you add content below y = 560 it will be invisible. If you need more
+ vertical room, raise the 560 in the viewBox AND raise the suggested iframe
+ height for this file in index.html (currently 820).
+
+ EDITING CHEAT SHEET
+ -------------------
+   change the wording of a step ......... the `title:` / `text:` / `hint:`
+                                          strings in the `steps` array
+   change the gene diagram layout ....... the FEATS array
+   change which parts appear when ....... the `order` array in step 1, and the
+                                          `run()` body of each step
+   change a colour ...................... the :root block in <style> for page
+                                          chrome, the IB/UTR/VIO/RED/GRN
+                                          constants for the drawing
+   change an ncRNA description .......... the NC array
+   change an alternative-splicing row ... the `rows` array in step 6
+   change the autoplay pace ............. the `dur` at the very bottom, or a
+                                          per-step `dur:` property
+===============================================================================
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anatomy of a gene: coding and non-coding</title>
+<style>
+/* ---------------------------------------------------------------------------
+   COLOUR AND TYPE TOKENS
+   Everything that is themeable lives here as a CSS custom property so a single
+   edit restyles the page. --accent is the palette's medium blue (#0000CD);
+   it drives the Play button, the step counter, the
+   active step dot, button hover borders and the highlighted <b> terms in the
+   caption. The drawing code inside the SVG does NOT read these variables. It
+   has its own constants (IB, UTR, VIO, RED, GRN) near the top of the script,
+   because SVG presentation attributes set from JavaScript need literal values.
+   If you change --accent, change IB in the script to match.
+--------------------------------------------------------------------------- */
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD;--utr:#7B68EE;--bad:#FF0000;--good:#006400;--vio:#7B68EE}
+*{box-sizing:border-box}
+/* System font stack: no web fonts, so the file works offline and inside Canvas. */
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+/* Adding ?embed to the URL sets this class on <body> and hides the header,
+   because the Canvas page that holds the iframe already has its own heading.
+   See the URLSearchParams line at the top of the script. */
+.embed header{display:none}
+/* The "stage" is the grey rounded panel behind the SVG. overflow:hidden keeps
+   the rounded corners clean if a drawing ever runs past the viewBox edge. */
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+/* Inherit the page font inside the SVG, and default all text to the ink colour
+   so individual elements only need a `fill` when they want something else. */
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+/* The step dots. margin-left:auto pushes them to the right-hand end of the
+   control row. They are real <button>s (created in player()) so they are
+   keyboard-reachable and screen-reader-labelled. */
+.dots{display:flex;gap:6px;margin-left:auto}
+.dot{width:12px;height:12px;padding:0;border-radius:50%;background:var(--line);border:none}
+.dot.on{background:var(--accent)}
+/* min-height reserves room for the longest caption so the page does not jump
+   up and down as you step through. If you write a much longer caption than the
+   ones here, raise this value. */
+#cap{min-height:7em;margin-top:8px}
+#cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#cap h2{font-size:17px;margin:0 0 2px}
+#cap p{margin:0}
+/* This is what makes the highlighted terms in the captions accent blue:
+   write <b>…</b> in a step's `text` and it picks up the accent colour. */
+#cap b{color:var(--accent)}
+.src{font-size:12px;color:var(--muted);margin-top:8px}
+/* The hint line is optional per step; it is blanked when a step has no hint. */
+.hint{font-size:12.5px;color:var(--accent);margin-top:6px;font-weight:600}
+</style>
+</head>
+<body>
+<!-- ---------------------------------------------------------------------------
+     PAGE SKELETON
+     This markup never changes while the explainer runs. The script only ever
+     writes into #svg (the drawing), #cap (the caption), #hint (the hint line)
+     and #dots (the step dots). The ids are the contract between the markup and
+     the script: rename one here and you must rename it in the script too.
+--------------------------------------------------------------------------- -->
+<div class="wrap">
+<header><h1>Anatomy of a gene: coding and non-coding</h1><p>From enhancer to poly(A) tail, through splicing, and out into the non-coding RNA world.</p></header>
+
+<!-- The stage. The SVG is deliberately empty: step 1 fills it on load.
+     role="img" + aria-label give screen readers a single description of the
+     whole drawing, since the individual shapes are not meaningful alone. -->
+<div class="stage"><svg id="svg" viewBox="0 0 960 560" role="img" aria-label="Structure of a gene and its RNA products"></svg></div>
+
+<!-- Controls. The ids prev/play/next/replay are looked up by player().
+     #dots starts empty and is filled with one button per step. -->
+<div class="controls"><button id="prev">◀ Back</button><button id="play" class="primary">▶ Play</button><button id="next">Next ▶</button><button id="replay" title="Replay this step" aria-label="Replay this step">↻</button><div id="dots" class="dots"></div></div>
+
+<!-- aria-live="polite" makes a screen reader announce the new caption when the
+     step changes, without interrupting whatever it is currently reading. -->
+<div id="cap" aria-live="polite"></div>
+<div id="hint" class="hint"></div>
+<div class="src">Gene-count figures are approximate GENCODE human annotation values; the exact numbers change with every release.</div>
+</div>
+<script>
+/* ===========================================================================
+   PART A: THE SHARED ANIMATION ENGINE
+   ---------------------------------------------------------------------------
+   This block is copied verbatim into all 14 explainers. Keep it that way: if
+   you fix something here, fix it in the other files too, otherwise the files
+   drift apart and a bug fixed in one reappears in another. It is deliberately
+   tiny (about 20 lines) and has no dependencies.
+   =========================================================================== */
+
+/* SVG elements must be created with createElementNS and the SVG namespace, because
+   document.createElement('rect') silently produces an unknown HTML element
+   that never renders. NS holds that namespace. $ is a one-character
+   getElementById. */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+
+/* Embed mode: 14-anatomy-of-a-gene.html?embed hides the header (see .embed in
+   the CSS). index.html's "Copy embed code" button appends ?embed for you. */
+if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
+
+/* el(tag, attrs, parent): the workhorse used by every drawing function.
+     tag    an SVG element name: 'rect', 'text', 'path', 'g', 'circle'…
+     attrs  an object of attributes. The key 'text' is special: it sets
+            textContent instead of an attribute, so you can write
+            el('text',{x:10,y:20,text:'hello'}) in one call.
+     parent optional; if given, the new element is appended to it.
+   Returns the element, so calls can be chained or stored.
+   Note that attribute names are SVG's, not CSS's: 'font-size', 'text-anchor',
+   'stroke-width', which is hyphenated and therefore quoted in object literals. */
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+
+/* Accessibility: if the reader has asked their operating system to reduce
+   motion, every tween jumps straight to its finished state (see tween below).
+   The explainer still works, it just does not animate. */
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* GEN ("generation") is the cancellation mechanism, and it is the single most
+   important trick in this file. Steps are written as `async` functions that
+   await one animation after another. If the reader clicks Next in the middle
+   of a step, that half-finished function is still sitting in the microtask
+   queue and would carry on drawing into the new step, leaving stray shapes
+   from the previous story on screen.
+   player.go() increments GEN on every step change. Each tween captures the
+   value of GEN when it starts; on every frame it checks whether GEN still
+   matches, and if not it returns WITHOUT resolving its promise. An unresolved
+   promise means the awaiting step function simply stops at that line, forever,
+   and is garbage-collected. That is why the step bodies below are written as
+   `if(!await fade(x))return;`: the `false`/never-resolving path aborts them.
+
+   ease() is a standard cubic ease-in-out: slow, fast, slow. */
+let GEN=0;const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+
+/* tween(ms, fn, delay): run fn once per animation frame for ms milliseconds.
+     fn receives (eased, linear): the eased progress 0→1 for positions and
+     sizes, and the raw linear progress for anything that should not be eased
+     (for example a counter, or a sine wave).
+   Resolves with `true` when it completes; never resolves if it was cancelled
+   by a GEN change. Under prefers-reduced-motion it calls fn(1,1) immediately. */
+function tween(ms,fn,delay=0){const g=GEN;return new Promise(res=>{let s=null;function f(now){if(g!==GEN)return;if(s===null)s=now+delay;let t=REDUCED?1:(now-s)/ms;if(t<0)return requestAnimationFrame(f);t=Math.min(1,t);fn(ease(t),t);t<1?requestAnimationFrame(f):res(true)}requestAnimationFrame(f)})}
+
+/* sleep: a pause that is still cancellable, because it is a tween that draws
+   nothing. Never use setTimeout directly in a step: it would not be cancelled
+   when the reader clicks Next. */
+const sleep=ms=>tween(ms,()=>{});
+
+/* fade(node, ms, delay): fade one element (usually a <g>) from 0 to 1.
+   It sets opacity to 0 synchronously first, so the element never flashes at
+   full strength for one frame before the animation starts. */
+function fade(n,ms=500,d=0){n.style.opacity=0;return tween(ms,t=>n.style.opacity=t,d)}
+
+/* grow(path, ms, delay): the "drawing itself" effect for a <path>.
+   It measures the path length, sets stroke-dasharray to that length and
+   animates stroke-dashoffset from full length to 0, so the stroke appears to
+   be drawn from its start point. Two details:
+     - any marker-end (the arrowhead) is removed first and put back at the end,
+       otherwise the arrowhead sits at the far end from frame one and gives the
+       ending away;
+     - p.dataset.dash remembers a deliberate dash pattern (set by arrow() when
+       you pass a `dash` argument) so a dashed line stays dashed afterwards
+       instead of being reset to solid.
+   This explainer only uses grow() for the enhancer and silencer loops in
+   step 2; the other explainers lean on it much more heavily. */
+function grow(p,ms=700,d=0){const L=p.getTotalLength(),m=p.getAttribute('marker-end');p.removeAttribute('marker-end');p.style.strokeDasharray=L;p.style.strokeDashoffset=L;return tween(ms,t=>p.style.strokeDashoffset=L*(1-t),d).then(ok=>{if(ok){p.style.strokeDasharray=p.dataset.dash||'';if(m)p.setAttribute('marker-end',m)}return ok})}
+
+/* player(steps, draw, opts): the step machine. It owns everything the reader
+   touches: the buttons, the dots, the keyboard, autoplay and the caption.
+     steps  the array of step objects (title, text, optional hint, run())
+     draw   called as draw(index, step) whenever the step changes; here it is
+            simply (i,s)=>s.run(), i.e. "run that step's own function"
+     dur    default autoplay dwell time per step in ms; a step can override it
+            with its own `dur:` property
+   Returns {go} in case you want to drive it from elsewhere. */
+function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots=$('dots'),play=$('play');
+
+ /* Build one dot per step. They are <button>s, not <div>s, so they are
+    focusable and announce themselves; title gives a mouse tooltip. */
+ steps.forEach((s,k)=>{const d=document.createElement('button');d.className='dot';d.title=s.title;d.setAttribute('aria-label','Step '+(k+1)+': '+s.title);d.onclick=()=>{stop();go(k)};dots.appendChild(d)});
+
+ /* go(k): the only way a step is ever entered.
+    Order matters here: clamp the index, bump GEN (which kills any animation
+    still running from the previous step), cancel the autoplay timer, then
+    write the caption, update the dots and button states, and finally call
+    draw(), which clears the SVG and starts the new animation. */
+ function go(k){i=Math.max(0,Math.min(steps.length-1,k));GEN++;clearTimeout(timer);const s=steps[i];
+  /* The caption is written as HTML, which is how <b> and <i> inside a step's
+     `text` are rendered. These strings are authored here, not user input, so
+     innerHTML is safe. */
+  $('cap').innerHTML=`<div class="stepno">Step ${i+1} of ${steps.length}</div><h2>${s.title}</h2><p>${s.text}</p>`;
+  /* Steps without a hint blank the line rather than leaving the previous
+     step's hint behind. */
+  $('hint').textContent=s.hint||'';
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));$('prev').disabled=i===0;$('next').disabled=i===steps.length-1;
+  /* Autoplay: queue the next step only while playing. Each step's animation is
+     shorter than `dur`, so the picture settles before the step advances. */
+  draw(i,s);if(playing)timer=setTimeout(()=>i<steps.length-1?go(i+1):stop(),s.dur||dur)}
+
+ function stop(){playing=false;clearTimeout(timer);play.textContent='▶ Play'}
+ /* Play from the start if we are sitting on the last step, otherwise resume
+    from where we are, and replay the current step so the reader sees its
+    animation rather than a static frame. */
+ play.onclick=()=>{if(playing)return stop();playing=true;play.textContent='❚❚ Pause';go(i===steps.length-1?0:i)};
+ /* Any manual navigation stops autoplay. ↻ re-runs the current step: go(i)
+    bumps GEN and redraws, so it is a true replay. */
+ $('prev').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('replay').onclick=()=>go(i);
+ /* Arrow-key navigation, except while the reader is typing in a field. This
+    explainer has no inputs, but the guard is part of the shared engine and
+    other explainers (09, 11, 12) do have them. */
+ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+ go(0);return{go}}
+/* ======================= end of the shared engine ========================= */
+
+
+/* ===========================================================================
+   PART B: DRAWING HELPERS SPECIFIC TO THIS EXPLAINER
+   =========================================================================== */
+
+/* The palette used inside the SVG. These are literal strings because they are
+   written straight into SVG attributes. Keep IB in step with --accent above.
+     IB   medium blue (#0000CD): exons, mRNA, the main narrative colour
+     UTR  slate blue (#7B68EE): untranslated regions, so they read as "same
+          molecule, different job" rather than a separate class of thing
+     VIO  magenta (#C71585): regulatory DNA (enhancer) and the non-coding
+          story in step 7. Named VIO for historical reasons.
+     RED  red: silencers, splice sites, the "no protein product" cross
+     GRN  green, for anything added post-transcriptionally or to do with protein:
+          the cap, the poly(A) tail, the CDS box, the ribosome, the peptide */
+const svg=$('svg'),IB='#0000CD',UTR='#7B68EE',VIO='#C71585',RED='#FF0000',GRN='#006400';
+
+/* defs(): define the arrowheads once per redraw.
+   An SVG marker is referenced by id (marker-end="url(#ab)"), and the id must
+   exist in the document at the time the referring element is rendered. Because
+   base() wipes the whole SVG at the start of every step, the markers have to be
+   re-created every time, which is what base() does by calling this.
+     ag  grey   ab  blue   ar  red   av  magenta   agr  green
+   'agr' is currently unused but is kept so the five-colour set matches the
+   other explainers; delete it if you prefer.
+   orient="auto-start-reverse" makes the head follow the path direction. */
+function defs(){const d=el('defs',{},svg);
+ for(const [id,c] of [['ag','#4b5563'],['ab',IB],['ar',RED],['av',VIO],['agr',GRN]]){
+  const m=el('marker',{id,viewBox:'0 0 10 10',refX:8.5,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d);
+  el('path',{d:'M0,0 L10,5 L0,10 z',fill:c},m)}}
+
+/* ---- THE GENE ON THE GENOME ----------------------------------------------
+   FEATS is the single source of truth for the gene's layout. Every picture in
+   the file is derived from it: the genomic track, the pre-mRNA, the mature
+   mRNA and the non-coding transcript. Change a width here and all of them
+   change together, which is the point.
+
+   Each entry:
+     k     a short key, used to look the feature's group up later
+           (for example G.tss, or m.find(s=>s.k==='e1'))
+     x     left edge in viewBox units. These are ABSOLUTE positions on the
+           genomic track, so the features must be listed left to right and
+           must not overlap
+     w     width
+     t     the on-screen label
+     c     colour (introns have none: they are drawn as a line, not a box)
+     kind  'reg' regulatory DNA, drawn as a pale dashed box, not transcribed
+           'utr' untranslated region, drawn shorter than an exon
+           'ex'  exon, the tall filled box
+           'in'  intron, drawn as a caret/chevron above the line
+
+   The three 'reg' features are upstream of the transcribed region, which is a
+   simplification: enhancers and silencers can sit downstream, inside introns,
+   or hundreds of kb away. Step 2's caption says so in words.
+
+   If you add a feature, keep the list ordered by x, and update END below. */
+const FEATS=[
+ {k:'enh', x:26,  w:84, t:'Enhancer', c:VIO,  kind:'reg'},
+ {k:'sil', x:130, w:68, t:'Silencer', c:RED,  kind:'reg'},
+ {k:'prom',x:236, w:88, t:'Promoter', c:'#0000CD', kind:'reg'},
+ {k:'u5',  x:330, w:52, t:'5′UTR',    c:UTR,  kind:'utr'},
+ {k:'e1',  x:382, w:64, t:'Exon 1',   c:IB,   kind:'ex'},
+ {k:'i1',  x:446, w:78, t:'Intron 1', kind:'in'},
+ {k:'e2',  x:524, w:94, t:'Exon 2',   c:IB,   kind:'ex'},
+ {k:'i2',  x:618, w:78, t:'Intron 2', kind:'in'},
+ {k:'e3',  x:696, w:82, t:'Exon 3',   c:IB,   kind:'ex'},
+ {k:'u3',  x:778, w:74, t:'3′UTR',    c:UTR,  kind:'utr'}];
+/* The right-hand end of the transcribed region (= u3.x + u3.w = 778 + 74).
+   Used by step 3 to size the sweeping transcription bar. Recompute it by hand
+   if you change the last feature. */
+const END=852;
+
+/* drawGene(gy, opts): draw the gene on the genome at vertical centre gy.
+     labels  draw the feature names (off in step 4, where the track is only
+             there for orientation and labels would crowd the RNA below)
+     regs    include the enhancer/silencer/promoter (off from step 3 onwards,
+             where the story has moved to the transcript)
+     tss     draw the bent TSS arrow
+   Returns an object mapping each feature key to its <g>, plus _root for the
+   whole thing. Step 1 uses that map to fade the parts in one at a time.
+
+   Vertical conventions, all relative to gy:
+     exon box    30 tall, centred on the line
+     UTR box     20 tall, centred, visibly shorter: the standard convention
+     intron      a chevron rising 16 above the line
+     TSS arrow   from 18 above the line up to 44, then right 34 */
+function drawGene(gy,{labels=true,regs=true,tss=true}={}){
+ const G={},root=el('g',{},svg);
+ /* The chromosome line runs the full width, past the gene at both ends, to say
+    "this is a slice of a much longer molecule". */
+ el('line',{x1:10,y1:gy,x2:950,y2:gy,stroke:'#cbd5e1','stroke-width':3},root);
+ el('text',{x:10,y:gy+30,'font-size':11,fill:'#9ca3af',text:"5′ — genomic DNA — 3′"},root);
+ for(const f of FEATS){
+  if(f.kind==='reg'&&!regs)continue;
+  const g=el('g',{},root);G[f.k]=g;
+  if(f.kind==='in'){
+   /* Intron: a two-segment chevron peaking midway. This is how genome browsers
+      draw them, and it is why exons look like beads on a zig-zag thread. */
+   const mx=f.x+f.w/2;
+   el('path',{d:`M${f.x},${gy} L${mx},${gy-16} L${f.x+f.w},${gy}`,fill:'none',stroke:'#94a3b8','stroke-width':2.4},g);
+   if(labels)el('text',{x:mx,y:gy-22,'text-anchor':'middle','font-size':10.5,fill:'#64748b',text:f.t},g);
+  }else{
+   /* Everything else is a rounded box. Regulatory boxes are drawn at 22%
+      opacity with a dashed outline so they read as "control, not sequence
+      that ends up in the transcript". */
+   const h=f.kind==='ex'?30:20,fo=f.kind==='reg'?.22:(f.kind==='utr'?.45:1);
+   el('rect',{x:f.x,y:gy-h/2,width:f.w,height:h,rx:4,fill:f.c,'fill-opacity':fo,stroke:f.c,'stroke-width':f.kind==='reg'?1.6:1},g);
+   /* The promoter keeps a solid outline. It is where transcription actually
+      begins, so it is less "action at a distance" than the other two.
+      g.firstChild is the rect we just made, since the label is added after. */
+   if(f.kind==='reg'&&f.k!=='prom')g.firstChild.setAttribute('stroke-dasharray','5 3');
+   /* Label colour has to follow the box fill for contrast: white on a solid
+      exon, dark blue on a pale UTR, the feature's own colour on a pale
+      regulatory box. SVG has no automatic contrast, so this is explicit. */
+   if(labels)el('text',{x:f.x+f.w/2,y:f.kind==='ex'?gy+5:gy+4,'text-anchor':'middle','font-size':11,'font-weight':600,
+     fill:f.kind==='reg'?f.c:(f.kind==='ex'?'#fff':'#000080'),text:f.t},g);
+  }}
+ if(tss){const x=330,g=el('g',{},root);G.tss=g;
+  /* x=330 is hard-coded to the left edge of the 5′UTR: transcription starts at
+     the first base of the transcript. If you move u5, move this too. */
+  el('path',{d:`M${x},${gy-18} L${x},${gy-44} L${x+34},${gy-44}`,fill:'none',stroke:IB,'stroke-width':2.4,'marker-end':'url(#ab)'},g);
+  el('text',{x:x+4,y:gy-50,'font-size':11,'font-weight':700,fill:IB,text:'TSS (+1)'},g);}
+ G._root=root;return G}
+
+/* ---- RNA DRAWN AS A ROW OF SEGMENTS ---------------------------------------
+   laySegs(y, x0, segs, opts): lay segments out left to right starting at x0,
+   each one butted against the last. This is the crucial difference from
+   drawGene(): on the genome a feature sits at its own absolute x, but in a
+   transcript the segments are CONTIGUOUS. Dropping the introns from the list
+   therefore automatically produces a shorter, spliced molecule, with no
+   recalculation of coordinates anywhere.
+     y       vertical centre of the row
+     x0      where the first segment starts
+     segs    array of {k,w,t,c,kind}, usually PRE() or MAT() below
+     h       height of an exon box; UTRs are drawn h-8 tall
+     cap     draw the m7G cap, a circle hanging off the left end
+     tail    draw the poly(A) tail, a wave off the right end
+   Returns an array of {k, g, x, w, seg}, one record per segment, carrying the
+   group so it can be animated and the geometry so callers can position things
+   relative to it, plus .root (the whole group), .cap, .tail and .end (the x
+   where the row finishes). Step 4 uses the per-segment groups to drop the
+   introns; step 5 uses .x and .w of e1 and e3 to place the CDS box. */
+function laySegs(y,x0,segs,{h=26,labels=true,cap=false,tail=false}={}){
+ const out=[],root=el('g',{},svg);let x=x0;
+ if(cap){const g=el('g',{},root);el('circle',{cx:x-16,cy:y,r:11,fill:GRN,'fill-opacity':.18,stroke:GRN},g);
+  el('text',{x:x-16,y:y+4,'text-anchor':'middle','font-size':9,'font-weight':700,fill:GRN,text:'m7G'},g);out.cap=g}
+ for(const s of segs){const g=el('g',{},root),hh=s.kind==='utr'?h-8:h;
+  el('rect',{x,y:y-hh/2,width:s.w,height:hh,rx:4,fill:s.c,'fill-opacity':s.kind==='utr'?.45:1,stroke:s.c},g);
+  if(labels)el('text',{x:x+s.w/2,y:y+4,'text-anchor':'middle','font-size':10.5,'font-weight':600,fill:s.kind==='utr'?'#000080':'#fff',text:s.t},g);
+  /* Record the segment BEFORE advancing x, so .x is its left edge. */
+  out.push({k:s.k,g,x,w:s.w,seg:s});x+=s.w}
+ if(tail){const g=el('g',{},root);
+  /* Three quadratic curves alternating up and down: a cheap, readable squiggle. */
+  el('path',{d:`M${x},${y} q 12,-10 24,0 q 12,10 24,0 q 12,-10 24,0`,fill:'none',stroke:GRN,'stroke-width':2.4},g);
+  el('text',{x:x+40,y:y-14,'text-anchor':'middle','font-size':10,'font-weight':700,fill:GRN,text:'poly(A)'},g);out.tail=g}
+ out.root=root;out.end=x;return out}
+
+/* PRE() returns the pre-mRNA: UTRs, exons AND introns, in genomic order. Introns are
+   recoloured pale grey and relabelled simply "intron" (there is not room for
+   "Intron 1" at this width, and the number does not matter in the transcript).
+   MAT() returns the mature mRNA: the same list with the introns filtered out.
+   Both are functions, not constants, so each call returns fresh objects and a
+   step that mutates them (step 7 recolours MAT() for the non-coding version)
+   cannot corrupt the next step's copy. The spread {...f} is what makes that
+   safe, because it is a shallow copy of each feature. */
+const PRE=()=>FEATS.filter(f=>['utr','ex','in'].includes(f.kind)).map(f=>({...f,c:f.kind==='in'?'#cbd5e1':f.c,t:f.kind==='in'?'intron':f.t}));
+const MAT=()=>FEATS.filter(f=>['utr','ex'].includes(f.kind)).map(f=>({...f}));
+
+/* lab(): one line of free-standing text. Defaults are centred, 11.5, semibold,
+   dark grey, which is what most annotations in this file want. Returns the
+   element so it can be passed straight to fade(). */
+function lab(x,y,t,{col='#374151',anchor='middle',size=11.5,weight=600,italic=false}={}){
+ return el('text',{x,y,'text-anchor':anchor,'font-size':size,'font-weight':weight,'font-style':italic?'italic':'normal',fill:col,text:t},svg)}
+
+/* note(x, y, w, lines, col): the white callout boxes under the diagrams.
+   lines[0] is the bold coloured heading, the rest are body lines. There is no
+   automatic text wrapping in SVG, so YOU decide where each line breaks by
+   splitting the array. Box height grows with the number of lines
+   (22 + 15 per line). Two practical limits to watch when editing:
+     - a body line longer than about 150 characters at width 908 will run off
+       the right-hand edge and be clipped, with no warning;
+     - the box must fit inside y = 560, so y + 22 + 15*lines <= 560. */
+function note(x,y,w,lines,col=IB){const g=el('g',{},svg);
+ el('rect',{x,y,width:w,height:22+lines.length*15,rx:8,fill:'#fff',stroke:col,'stroke-opacity':.5},g);
+ lines.forEach((l,j)=>el('text',{x:x+10,y:y+20+j*15,'font-size':11.5,'font-weight':j?400:700,fill:j?'#1f2937':col,text:l},g));
+ return g}
+
+/* base(): call this FIRST in every step. replaceChildren() with no arguments
+   empties the SVG in one go, then defs() re-creates the arrowhead markers that
+   were just deleted. Resetting the cursor matters because step 8 sets a
+   pointer cursor on its cards; without this, leaving step 8 could leave the
+   cursor state behind. */
+function base(){svg.replaceChildren();defs();$('svg').style.cursor='default'}
+
+/* arrow(d, col, marker, width, dash): a path with an arrowhead.
+   `d` is raw SVG path data, so you place these by hand (see the two loops in
+   step 2). dash is stashed on dataset so grow() can restore it afterwards. */
+function arrow(d,col=IB,mk='ab',w=2.2,dash=''){const p=el('path',{d,fill:'none',stroke:col,'stroke-width':w,'marker-end':`url(#${mk})`},svg);
+ if(dash){p.dataset.dash=dash;p.style.strokeDasharray=dash}return p}
+
+/* ---- THE NON-CODING RNA GALLERY (step 8) ---------------------------------
+   NC is the content for the only genuinely interactive part of the explainer.
+   One entry per class:
+     k      the name, shown on the card and as the panel heading
+     size   typical length, shown under the name
+     where  where in the cell it acts
+     col    the class's colour, used for its card border and panel accent
+     what   the explanation, ALREADY SPLIT INTO LINES (no auto-wrap in SVG).
+            Three lines is what the panel is sized for; a fourth would collide
+            with the italic example line at y=430. Keep lines under about
+            95 characters at this font size.
+     eg     one italic line: the memorable example or clinical hook
+   To add a seventh class you must also shrink the card width w in ncGallery(),
+   because 6 x 140 + 5 x 12 already fills the 908-unit row. */
+const NC=[
+ {k:'miRNA',size:'~22 nt',where:'Nucleus → cytoplasm',col:IB,
+  what:['Cut out of a hairpin precursor by Drosha and Dicer, then loaded','into Argonaute to form RISC. It base-pairs with short sites,','usually in the 3′UTR of target mRNAs, and represses them.'],
+  eg:'One miRNA can tune hundreds of mRNAs; miR-21 is studied in many cancers.'},
+ {k:'lncRNA',size:'>200 nt',where:'Mostly nucleus',col:VIO,
+  what:['Capped, spliced and polyadenylated like an mRNA, but with no','reliable open reading frame. Acts as a scaffold or guide that','brings chromatin modifiers to particular loci.'],
+  eg:'XIST coats one X chromosome and silences it; expression is highly tissue-specific.'},
+ {k:'snRNA',size:'~100–200 nt',where:'Nucleus',col:'#006400',
+  what:['U1, U2, U4, U5 and U6 are the RNA core of the spliceosome,','the machine that does the splicing in step 4. U1 recognises','the 5′ splice site, U2 the branch point.'],
+  eg:'Without snRNAs there is no splicing, so no multi-exon mRNA at all.'},
+ {k:'snoRNA',size:'~60–300 nt',where:'Nucleolus',col:'#000080',
+  what:['Guide RNAs that pick the exact nucleotide of a ribosomal RNA to','be chemically modified: C/D box guides 2′-O-methylation,','H/ACA box guides pseudouridylation.'],
+  eg:'Many are encoded inside the introns of other genes: the “junk” is doing work.'},
+ {k:'piRNA',size:'~24–32 nt',where:'Germ cells',col:'#FF4500',
+  what:['Works with PIWI proteins to recognise and silence transposable','elements in the germline, both by cutting their transcripts and','by directing repressive marks to their DNA.'],
+  eg:'Protects the genome you pass on; loss of piRNA pathways causes infertility.'},
+ {k:'circRNA',size:'variable',where:'Cytoplasm',col:'#7B68EE',
+  what:['Made by back-splicing: a downstream splice donor joins an','upstream acceptor, giving a covalently closed loop with no free','ends, so exonucleases cannot chew it: it is unusually stable.'],
+  eg:'Can sponge up miRNAs; its stability makes it attractive as a blood biomarker.'}];
+
+/* Module-level state for the gallery. ncSel is the selected index; it is
+   deliberately NOT reset when the step is re-entered, so a reader who clicks
+   away to another step and comes back finds their card still selected. Set
+   ncSel=0 at the top of ncGallery() if you would rather it always reset. */
+let ncSel=0,ncCards=[],ncPanel=null;
+
+/* ncDraw(): repaint the selection highlight and rebuild the detail panel.
+   The panel is destroyed and re-made rather than edited in place: with this
+   little content that is simpler and cannot leave stale text behind. */
+function ncDraw(){
+ if(ncPanel)ncPanel.remove();
+ /* Selected card: thicker border, 12% tint of its own colour, slightly larger
+    name. Everything else goes back to plain white. */
+ ncCards.forEach((c,j)=>{c.rect.setAttribute('stroke-width',j===ncSel?2.6:1.2);
+  c.rect.setAttribute('fill',j===ncSel?NC[j].col:'#fff');c.rect.setAttribute('fill-opacity',j===ncSel?.12:1);
+  c.name.setAttribute('font-size',j===ncSel?15:14)});
+ const d=NC[ncSel];ncPanel=el('g',{},svg);
+ el('rect',{x:26,y:300,width:908,height:150,rx:12,fill:'#fff',stroke:d.col,'stroke-width':1.6},ncPanel);
+ el('rect',{x:26,y:300,width:908,height:5,rx:2,fill:d.col},ncPanel);   /* colour bar along the top */
+ el('text',{x:46,y:336,'font-size':17,'font-weight':700,fill:d.col,text:d.k},ncPanel);
+ /* Crude but effective text metrics: SVG cannot tell you how wide a string is
+    until it is in the document, so the "size · location" line is placed at
+    roughly 11 units per character of the name plus a 28-unit gap. If you add a
+    class with a much longer name and the two run together, widen that 28 or
+    measure properly with getComputedTextLength(). */
+ el('text',{x:46+d.k.length*11+28,y:336,'font-size':12,fill:'#6b7280',text:d.size+' · '+d.where},ncPanel);
+ d.what.forEach((l,j)=>el('text',{x:46,y:362+j*18,'font-size':12.5,text:l},ncPanel));
+ el('text',{x:46,y:430,'font-size':12,'font-style':'italic',fill:d.col,text:d.eg},ncPanel);
+ fade(ncPanel,250)}
+
+/* ncGallery(): build the six clickable cards, then draw the panel once.
+   Each card is a <g> with a click handler that sets ncSel and repaints. The
+   cards are plain SVG, so they are mouse-clickable but not keyboard-focusable;
+   if that matters for your cohort, wrap each in an <a> or add tabindex and a
+   keydown handler. The arrow keys still move between steps as usual. */
+function ncGallery(){
+ ncCards=[];const w=140,gap=12;
+ NC.forEach((d,j)=>{const x=26+j*(w+gap),y=200,g=el('g',{},svg);
+  g.style.cursor='pointer';g.onclick=()=>{ncSel=j;ncDraw()};
+  const rect=el('rect',{x,y,width:w,height:68,rx:10,fill:'#fff',stroke:d.col,'stroke-width':1.2},g);
+  const name=el('text',{x:x+w/2,y:y+30,'text-anchor':'middle','font-size':14,'font-weight':700,fill:d.col,text:d.k},g);
+  el('text',{x:x+w/2,y:y+50,'text-anchor':'middle','font-size':11,fill:'#6b7280',text:d.size},g);
+  /* Keep references to the rect and the name specifically, because those are
+     the two things ncDraw() restyles on selection. */
+  ncCards.push({g,rect,name})});
+ ncDraw()}
+
+/* ---- ALTERNATIVE SPLICING MINI-TRACKS (step 6) ---------------------------
+   miniIso(y, label, pattern, col) draws one isoform row: a label on the left at
+   x=26, then segments laid left to right from x=212 (so all six rows line up).
+   Unlike laySegs() this does not return anything structured: these rows are
+   static, they only need to be faded in.
+     pattern entries are {w, c, kind} where kind is
+       'ex'  a 22-tall box (the default colour is the row colour)
+       'utr' a 14-tall box
+       'gap' a dashed line: an intron, or a region spliced out
+   The widths in each row are chosen so the rows stay the same total length and
+   the boxes line up vertically with the canonical row above; if you edit one
+   row, check the total still adds up to the same number. */
+function miniIso(y,label,pattern,col=IB){
+ // pattern: array of {w,c,kind}
+ const g=el('g',{},svg);
+ el('text',{x:26,y:y+4,'font-size':11.5,'font-weight':600,fill:col,text:label},g);
+ let x=212;
+ for(const s of pattern){
+  if(s.kind==='gap'){el('line',{x1:x,y1:y,x2:x+s.w,y2:y,stroke:'#cbd5e1','stroke-width':2,'stroke-dasharray':'4 3'},g)}
+  else{const h=s.kind==='utr'?14:22;el('rect',{x,y:y-h/2,width:s.w,height:h,rx:3,fill:s.c||col,stroke:s.c||col},g)}
+  x+=s.w}
+ return g}
+
+
+/* ===========================================================================
+   PART C: THE STEPS
+   ---------------------------------------------------------------------------
+   One object per step, in reading order. Each has:
+     title  the heading in the caption, and the dot's tooltip/aria-label
+     text   the caption body. HTML is allowed: <b> renders in accent blue
+            (see #cap b in the CSS), <i> italicises.
+     hint   optional; the blue line under the caption. Used for cross-references
+            to other explainers and for "click a card" style instructions.
+     run()  an async function that draws the step. The contract is:
+              1. call base() first, which clears the SVG
+              2. build the picture, awaiting animations in order
+              3. guard every await with `if(!await …)return;` so the step aborts
+                 cleanly if the reader navigates away mid-animation
+            A bare `fade(x, …)` without await is deliberate where several things
+            should fade in at once, or where nothing follows it.
+
+   TO ADD A STEP: insert an object anywhere in this array. The dots, the counter
+   ("Step 3 of 8"), the keyboard navigation and autoplay all derive from the
+   array length, so nothing else needs changing. Check the new picture fits in
+   960 x 560, and bump this file's height in index.html if the caption grows.
+   =========================================================================== */
+const steps=[
+
+/* --- STEP 1: the parts list ----------------------------------------------
+   Draws the whole gene, hides every part, then fades them back in one at a
+   time in the `order` array below. That order is the teaching order (control
+   elements first, then the transcript left to right), not the order they
+   appear in FEATS, which is why it is spelled out separately.
+   Object.values(G) is filtered against G._root so the container itself stays
+   visible, because hiding it would hide everything at once. The `G[k] &&` guard means
+   a key that does not exist (for example if you turn regs off) is skipped
+   rather than throwing. */
+{title:'A gene is more than the bit that codes',
+ text:'A protein-coding gene is a stretch of DNA with parts that do different jobs. The <b>promoter</b> is where transcription starts; <b>enhancers</b> and <b>silencers</b> turn it up or down and can sit tens of kilobases away; the transcribed region is split into <b>exons</b> and <b>introns</b>; and the first and last exons carry untranslated regions, the <b>5′UTR</b> and <b>3′UTR</b>. Only part of the gene ever becomes protein.',
+ async run(){base();const G=drawGene(260,{});Object.values(G).forEach(g=>{if(g!==G._root)g.style.opacity=0});
+  const order=['enh','sil','prom','tss','u5','e1','i1','e2','i2','e3','u3'];
+  for(const k of order){if(G[k]&&!await fade(G[k],300))return}
+  /* Two notes side by side: 440 wide at x=26 and x=494 (26 + 440 + 28 gutter).
+     This pairing recurs in steps 5 and 7. */
+  fade(note(26,340,440,['Not transcribed','Enhancers and silencers are regulatory DNA. They are part of the','gene’s control, but they are never copied into the mRNA.'],VIO),350);
+  fade(note(494,340,440,['Transcribed','Everything from the TSS to the poly(A) site is copied into RNA:','both UTRs, all exons and all introns.'],IB),400)}},
+
+/* --- STEP 2: regulation ---------------------------------------------------
+   The gene sits lower here (gy=300) to leave room for the enhancer loop above
+   it. The two loops are hand-placed cubic Béziers:
+     M start  C control1 control2 end
+   Both start at the middle of their element and land just left of the promoter.
+   The control points are pulled up to y=170 (enhancer, a big arc) and y=226
+   (silencer, a tighter one) so the two do not overlap. grow() draws them.
+   The three violet circles are stand-in transcription factors sitting on the
+   enhancer; the Pol II ellipse sits over the promoter at P.x+70.
+   E, S and P are FEATS[0..2]. Note these are positional, so reordering FEATS
+   would silently break this step. */
+{title:'The promoter, and the elements that talk to it',
+ text:'<b>Transcription factors</b> bind short motifs in the promoter and recruit RNA polymerase II, which starts at the <b>transcription start site</b> (position +1). An enhancer bound by activators loops round through 3D space to contact that promoter. That is what makes Hi-C data useful when a GWAS hit lands in “empty” DNA. A silencer does the opposite, recruiting repressors.',
+ hint:'Links to the epigenomics section: ATAC-Seq finds open promoters and enhancers, ChIP-Seq finds what is bound there, Hi-C finds which enhancer talks to which promoter.',
+ async run(){base();const G=drawGene(300,{});
+  const E=FEATS[0],S=FEATS[1],P=FEATS[2];
+  const loop=arrow(`M${E.x+E.w/2},${300-14} C${E.x+E.w/2},${170} ${P.x+20},${170} ${P.x+30},${300-12}`,VIO,'av',2.6);
+  if(!await grow(loop,900))return;
+  /* Anchored 'start' at x=30 rather than centred on the loop: centred, this
+     long label ran off the left edge of the viewBox and was clipped. */
+  fade(lab(30,160,'enhancer–promoter loop (can span 10s–100s of kb)',{col:VIO,anchor:'start'}),300);
+  for(let j=0;j<3;j++){const x=E.x+14+j*22;const c=el('circle',{cx:x,cy:286,r:9,fill:VIO,'fill-opacity':.35,stroke:VIO},svg);
+   if(!await fade(c,220))return}
+  const sl=arrow(`M${S.x+S.w/2},${300-12} C${S.x+S.w/2},${226} ${P.x+8},${226} ${P.x+16},${300-12}`,RED,'ar',2.2,'5 4');
+  if(!await grow(sl,650))return;
+  fade(lab((S.x+P.x)/2,218,'silencer → repressors',{col:RED}),250);
+  const pol=el('g',{},svg);
+  el('ellipse',{cx:P.x+70,cy:272,rx:30,ry:19,fill:IB,'fill-opacity':.18,stroke:IB,'stroke-width':1.8},pol);
+  el('text',{x:P.x+70,y:276,'text-anchor':'middle','font-size':11,'font-weight':700,fill:IB,text:'Pol II'},pol);
+  if(!await fade(pol,400))return;
+  fade(note(430,390,504,['The core promoter','Short motifs such as the TATA box and CpG islands sit within','~100 bp of the TSS. They set where and how often Pol II starts,','and a variant here can change expression without changing protein.'],IB),350)}},
+
+/* --- STEP 3: transcription ------------------------------------------------
+   Gene moves to the top (gy=190) because the transcript appears below it.
+   regs:false drops the enhancer/silencer/promoter: the story is now about the
+   transcript, and the regulatory boxes would only compete for attention.
+   The sweep is a translucent dashed rect whose width is tweened from 0 to
+   END-330, the cheapest possible way to say "polymerase passed along here".
+   Then the pre-mRNA is laid out at y=346 starting at x=330, directly beneath
+   the TSS, so the reader can see it is a copy of the region above. */
+{title:'Transcription: the pre-mRNA is a copy of everything',
+ text:'RNA polymerase II runs from the TSS to the poly(A) site and copies the whole transcribed region, <b>introns included</b>. The transcript gets a <b>m7G cap</b> at the 5′ end and a <b>poly(A) tail</b> at the 3′ end. At this point the RNA still contains the introns, so it is called pre-mRNA.',
+ async run(){base();drawGene(190,{labels:true,regs:false});
+  const bar=el('rect',{x:330,y:176,width:0,height:28,rx:4,fill:IB,'fill-opacity':.12,stroke:IB,'stroke-dasharray':'4 3'},svg);
+  if(!await tween(1400,t=>bar.setAttribute('width',(END-330)*t)))return;
+  fade(lab(591,152,'Pol II transcribes from TSS to poly(A) site',{col:IB,size:12.5}),200);
+  /* Build the row invisible, then fade the whole group in at once. Fading the
+     segments individually would read as "assembled piece by piece", which is
+     the wrong idea here. */
+  const r=laySegs(330,346,PRE(),{cap:true,tail:true});r.root.style.opacity=0;
+  if(!await fade(r.root,500))return;
+  fade(lab(140,330,'pre-mRNA',{col:IB,size:14,anchor:'start'}),200);
+  fade(note(26,420,908,['What the pre-mRNA contains','5′ cap · 5′UTR · exon 1 · intron 1 · exon 2 · intron 2 · exon 3 · 3′UTR · poly(A) tail.','The cap and tail are added post-transcriptionally: they are not encoded in the DNA, which is why you will not find them in the genome sequence.'],IB),400)}},
+
+/* --- STEP 4: splicing -----------------------------------------------------
+   Three rows: the genomic track at the top (unlabelled, for orientation only),
+   the pre-mRNA at y=280, and the mature mRNA at y=410.
+   The animation has three beats:
+     1. red ticks appear at every intron boundary: these are the splice sites.
+        They are collected in `ticks` so they can be removed again;
+     2. the intron groups fade to 0 while translating 44 units downwards, and
+        the ticks fade with them. The exons DO NOT MOVE, so the pre-mRNA row is
+        left with visible gaps where the introns were;
+     3. the mature mRNA fades in below with those gaps closed, which happens
+        for free, because laySegs() butts its segments together and MAT() has
+        no introns in it.
+   An earlier version slid the exons together in place instead of drawing a
+   second row; that left two identical-looking rows and read as a duplicate, so
+   the gaps-then-second-row version was kept.
+   Note `r.filter(...)` works because laySegs() returns a real array; .seg.kind
+   reaches the original feature record. */
+{title:'Splicing: introns out, exons joined',
+ text:'The <b>spliceosome</b>, built around the snRNAs you will meet in the last step, recognises the splice sites at each intron boundary, cuts the introns out and joins the exons together. The result is the <b>mature mRNA</b>: cap, 5′UTR, a continuous run of exon sequence, 3′UTR, tail. This is why a gene’s exons can be scattered over 100 kb of DNA while its mRNA is only 2 kb long.',
+ async run(){base();drawGene(150,{labels:false,regs:false});
+  const r=laySegs(280,346,PRE(),{cap:true,tail:true});
+  fade(lab(140,266,'pre-mRNA',{col:IB,size:13,anchor:'start'}),200);
+  await sleep(500);
+  // mark splice sites
+  const ticks=[];
+  for(const p of r.filter(s=>s.seg.kind==='in')){
+   for(const xx of [p.x,p.x+p.w]){const tk=el('path',{d:`M${xx},${280-22} L${xx},${280-34}`,stroke:RED,'stroke-width':2.4},svg);ticks.push(tk);if(!await fade(tk,180))return}}
+  fade(lab(591,232,'splice sites: GU at the 5′ end of the intron, AG at the 3′ end',{col:RED,size:11.5}),250);
+  await sleep(400);
+  // the introns are cut out and drop away, leaving gaps between the exons
+  const outs=r.filter(p=>p.seg.kind==='in').map(p=>p.g);
+  const ok=await tween(1000,t=>{for(const g of outs){g.style.opacity=1-t;g.setAttribute('transform',`translate(0,${44*t})`)}
+   for(const k of ticks)k.style.opacity=1-t});
+  if(!ok)return;
+  fade(lab(591,350,'introns are degraded (some release snoRNAs and miRNAs first)',{col:'#64748b',size:11,italic:true}),200);
+  const m=laySegs(410,346,MAT(),{cap:true,tail:true});m.root.style.opacity=0;
+  if(!await fade(m.root,500))return;
+  fade(lab(140,396,'mature mRNA',{col:IB,size:13,anchor:'start'}),200);
+  fade(note(26,470,908,['Why this matters in the file formats','In a GTF, one gene has many exon lines and the transcript is the sum of them; a read spanning two exons aligns with a gap (the N operation in a CIGAR string).'],IB),350)}},
+
+/* --- STEP 5: translation --------------------------------------------------
+   No genomic track: by now the story lives entirely on the transcript.
+   The CDS box is derived from the mRNA rather than hard-coded, since e1 and e3 are
+   found by key in the array laySegs() returned, and the box runs from 6 units
+   inside the start of exon 1 to 6 units inside the end of exon 3. That inset
+   is the visual claim that the start and stop codons sit WITHIN exons, not at
+   their edges. Because it is derived, changing exon widths in FEATS moves the
+   CDS box correctly without further edits.
+   The ribosome is a <g> moved with a transform, which is cheaper and smoother
+   than rewriting cx on each frame. The peptide beads are appended as the tween
+   progresses (14 of them over the run), each offset up or down by 7 for a
+   zig-zag chain. They are drawn at a fixed x from 300 rather than following the
+   ribosome: it reads as a growing chain rather than a trail. */
+{title:'Translation: only the CDS becomes protein',
+ text:'The ribosome loads at the cap, scans to the <b>start codon</b> (AUG) and translates until it reaches a <b>stop codon</b>. That stretch is the <b>coding sequence</b>, or CDS. The UTRs are transcribed but never translated, and they are not spare parts: the 5′UTR controls how efficiently the ribosome loads, and the 3′UTR carries the miRNA binding sites and signals that set how long the mRNA survives.',
+ async run(){base();
+  const m=laySegs(220,346,MAT(),{cap:true,tail:true,h:30});
+  const e1=m.find(s=>s.k==='e1'),e3=m.find(s=>s.k==='e3');
+  const sx=e1.x+6,ex=e3.x+e3.w-6;
+  const cds=el('rect',{x:sx,y:200,width:ex-sx,height:40,rx:5,fill:'none',stroke:GRN,'stroke-width':2.4,'stroke-dasharray':'6 4'},svg);
+  if(!await fade(cds,450))return;
+  fade(lab((sx+ex)/2,190,'coding sequence (CDS)',{col:GRN,size:12.5}),200);
+  fade(lab(sx,266,'AUG start',{col:GRN,size:11}),200);fade(lab(ex,266,'stop codon',{col:GRN,size:11}),250);
+  const rib=el('g',{},svg);
+  /* Drawn at cx=0 and then positioned with a transform, so the transform alone
+     controls where it is: mixing the two would double the offset. */
+  el('ellipse',{cx:0,cy:220,rx:22,ry:15,fill:GRN,'fill-opacity':.2,stroke:GRN,'stroke-width':1.8},rib);
+  el('text',{x:0,y:224,'text-anchor':'middle','font-size':10,'font-weight':700,fill:GRN,text:'rib'},rib);
+  rib.setAttribute('transform',`translate(${sx},0)`);
+  const beads=el('g',{},svg);
+  if(!await tween(1800,t=>{const x=sx+(ex-sx)*t;rib.setAttribute('transform',`translate(${x},0)`);
+   /* Add beads up to the number the current progress calls for. The while loop
+      (rather than an if) keeps the chain correct even if a frame is dropped.
+      The re-append of `beads` each frame keeps it on top of the ribosome in
+      paint order; appending an element already in the DOM just moves it. */
+   const want=Math.floor(t*14);while(beads.childElementCount<want){const j=beads.childElementCount;
+    el('circle',{cx:300+j*22,cy:330+(j%2?7:-7),r:8,fill:GRN,'fill-opacity':.3,stroke:GRN},beads)}
+   svg.appendChild(beads)}))return;
+  fade(lab(460,372,'polypeptide',{col:GRN,size:12.5}),200);
+  fade(note(26,420,440,['5′UTR','Ribosome loading and scanning. Can hold upstream ORFs and','structures that throttle how much protein you get.'],UTR),300);
+  fade(note(494,420,440,['3′UTR','miRNA binding sites, stability and localisation signals, and the','poly(A) signal. Often the longest part of the mRNA.'],UTR),350)}},
+
+/* --- STEP 6: alternative splicing -----------------------------------------
+   Six stacked isoform rows built with miniIso(). E/U/G are local shorthands
+   for exon, UTR and gap so each row reads as a compact pattern.
+   The rows table is [y, label, pattern]; y values are 70, 140, 200, 260, 320,
+   380 (the first gap is larger to separate the canonical row from the variants).
+   Each pattern's widths sum to the same total so the rows align:
+     Canonical           the reference: 3 exons, 2 introns
+     Exon skipping       exon 2 and both flanking introns replaced by one G(210)
+     Alternative 5′ site exon 1 extended 60→92, the following gap shortened
+     Alternative 3′ site exon 2 extended 90→118, the following gap shortened
+     Intron retention    the gap replaced by a grey E(60), kept as sequence
+     Mutually exclusive  exon 2 pink (used), exon 3 pale grey (not used)
+   The colours carry the meaning, so the italic key underneath at y=415 must be
+   updated if you change them. */
+{title:'Alternative splicing: one gene, many transcripts',
+ text:'The spliceosome does not have to make the same choices every time. By skipping an exon, shifting a splice site, keeping an intron or choosing between mutually exclusive exons, one gene produces several <b>isoforms</b>, often with different protein products, different stability or different tissue distribution. The great majority of our multi-exon genes are alternatively spliced. That is what breaks “one gene, one protein”, and it is where <b>long reads</b> earn their keep: they show the whole isoform rather than fragments of it.',
+ hint:'This is the direct link to explainer 07: short reads tell you an exon is present, long reads tell you which exons travel together in the same molecule.',
+ async run(){base();
+  fade(lab(26,40,'The canonical transcript',{col:IB,size:13,anchor:'start'}),300);
+  const E=(w,c)=>({w,c,kind:'ex'}),U=w=>({w,c:UTR,kind:'utr'}),G=w=>({w,kind:'gap'});
+  const rows=[
+   [70,'Canonical',[U(40),E(60),G(60),E(90),G(60),E(80),U(50)]],
+   [140,'Exon skipping',[U(40),E(60),G(210),E(80),U(50)]],
+   [200,'Alternative 5′ site',[U(40),E(92),G(28),E(90),G(60),E(80),U(50)]],
+   [260,'Alternative 3′ site',[U(40),E(60),G(60),E(118),G(32),E(80),U(50)]],
+   [320,'Intron retention',[U(40),E(60),E(60,'#94a3b8'),E(90),G(60),E(80),U(50)]],
+   [380,'Mutually exclusive',[U(40),E(60),G(60),E(90,'#C71585'),G(60),E(80,'#cbd5e1'),U(50)]]];
+  for(const [y,t,p] of rows){const g=miniIso(y,t,p);if(!await fade(g,320))return}
+  fade(lab(212,415,'grey = retained intron · pink/grey pair = only one of the two is used',{col:'#64748b',size:11,anchor:'start',italic:true}),200);
+  fade(note(26,440,908,['Consequences you will see in the data','Isoform-level quantification needs a transcript annotation (salmon, kallisto) or long reads.','A variant at a splice site can delete a whole exon from the protein. Splice-site mutations are a common disease mechanism.'],IB),350)}},
+
+/* --- STEP 7: non-coding genes --------------------------------------------
+   Deliberately a near-copy of step 3's layout, so the reader sees the same
+   anatomy and only the colour changes. MAT() is recoloured on the fly: violet
+   for exons, pale violet for UTRs. This is why MAT() is a function returning
+   fresh objects, because mutating a shared constant here would turn every later mRNA
+   violet too.
+   The "no protein product" callout is hand-placed: the dashed box at (600,328),
+   a dotted leader from the transcript at (500,308), and a red cross drawn as
+   two crossing line segments at the left-hand end INSIDE the box. */
+{title:'Non-coding genes have the same anatomy',
+ text:'A non-coding gene is transcribed in exactly the same way: it has a promoter, a TSS, exons and introns, a cap and often a tail. What it lacks is a reliable <b>open reading frame</b>: the RNA itself is the functional product. Human annotation now lists roughly as many long non-coding RNA genes as protein-coding ones. So “the genome is 2% genes” is a statement about coding sequence, not about function.',
+ async run(){base();
+  drawGene(170,{labels:true,regs:false});
+  fade(lab(140,120,'non-coding gene: same parts, no CDS',{col:VIO,size:13,anchor:'start'}),300);
+  const m=laySegs(290,346,MAT().map(s=>({...s,c:s.kind==='utr'?'#e58bc2':VIO})),{cap:true,tail:true});
+  m.root.style.opacity=0;if(!await fade(m.root,500))return;
+  fade(lab(140,276,'functional RNA',{col:VIO,size:13,anchor:'start'}),200);
+  /* `x` here is a group, not a coordinate, an unfortunate name inherited from
+     an earlier draft. Rename it if you touch this block. */
+  const x=el('g',{},svg);
+  el('rect',{x:600,y:328,width:244,height:38,rx:8,fill:'#fff',stroke:'#9ca3af','stroke-dasharray':'5 4'},x);
+  el('text',{x:736,y:352,'text-anchor':'middle','font-size':12.5,fill:'#6b7280',text:'no protein product'},x);
+  el('path',{d:'M500,308 L590,340',stroke:'#9ca3af','stroke-width':2,'stroke-dasharray':'4 3'},x);
+  el('path',{d:'M616,339 L634,357 M634,339 L616,357',stroke:RED,'stroke-width':2.6},x);
+  if(!await fade(x,400))return;
+  /* These counts are rounded GENCODE figures and are flagged as approximate in
+     the heading line and in the .src note under the page. They drift with every
+     annotation release: check before reusing in a new academic year. */
+  fade(note(26,400,440,['Roughly, in current human annotation','~20,000 protein-coding genes','~20,000 long non-coding RNA genes','plus thousands of small RNA genes'],VIO),350);
+  fade(note(494,400,440,['Why they are harder to work with','Low expression, poor sequence conservation and strongly','tissue-specific, so they are easy to miss and easy to','mis-annotate. Numbers shift with every annotation release.'],VIO),400)}},
+
+/* --- STEP 8: the ncRNA gallery (interactive) ------------------------------
+   The only step with no animation to speak of: a heading, a decorative squiggle
+   standing in for "an RNA molecule", and then ncGallery(), which builds the six
+   cards and the detail panel. Everything after this point is driven by the card
+   click handlers, not by the step machine, so the step function returns almost
+   immediately. Clicking Back and returning re-runs ncGallery() from scratch;
+   ncSel survives, so the reader's chosen card is still selected. */
+{title:'The non-coding RNA zoo',
+ text:'These are the classes you will meet in a transcriptomics result. They differ in size, where they are made and what they act on, but they share one thing: the RNA is the end product. Click any card to read about it.',
+ hint:'Click a card above to switch. Each class is detected differently: miRNA and piRNA need small-RNA library prep, lncRNA comes out of standard total-RNA RNA-Seq, and circRNA needs reads across the back-splice junction.',
+ async run(){base();
+  fade(lab(26,46,'Non-coding RNA classes: click one',{col:IB,size:14,anchor:'start'}),300);
+  fade(lab(26,78,'All of these are transcribed from genes with promoters and exons. None of them is translated.',{col:'#64748b',size:12,anchor:'start',weight:400}),100);
+  const strand=el('g',{},svg);
+  el('path',{d:'M26,130 q 20,-16 40,0 q 20,16 40,0 q 20,-16 40,0 q 20,16 40,0 q 20,-16 40,0',fill:'none',stroke:IB,'stroke-width':2.4},strand);
+  el('text',{x:240,y:135,'font-size':12,'font-weight':600,fill:IB,text:'the RNA itself is the functional molecule'},strand);
+  fade(strand,400);
+  ncGallery()}},
+];
+
+/* ===========================================================================
+   PART D: START
+   ---------------------------------------------------------------------------
+   Hand the steps to the player. The second argument is the draw callback: the
+   player does not know or care what a step does, it just calls run().
+   dur:10000 is the autoplay dwell time: ten seconds a step, which is long
+   enough for the longest animation here (step 5's ribosome run, about 3.5s with
+   its lead-in) plus reading time for the caption. Lower it for a brisker demo;
+   add a `dur:` to an individual step object to override it just for that step.
+   player() calls go(0) itself, so step 1 draws as soon as the file loads.
+   =========================================================================== */
+player(steps,(i,s)=>s.run(),{dur:10000});
+</script>
+</body>
+</html>

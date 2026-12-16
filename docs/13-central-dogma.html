@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The central dogma and its exceptions</title>
+<style>
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD;--accent2:#0000CD;--hi:#FF4500;--bad:#FF0000;--good:#006400}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+.wrap{max-width:980px;margin:0 auto;padding:12px 14px}
+header h1{font-size:20px;margin:0}
+header p{margin:2px 0 10px;color:var(--muted);font-size:14px}
+.embed header{display:none}
+.stage{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.stage svg{display:block;width:100%;height:auto}
+svg text{font-family:inherit;fill:var(--ink)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:10px}
+button{font:inherit;font-size:14px;border:1px solid #d1d5db;background:#fff;color:var(--ink);border-radius:8px;padding:5px 12px;cursor:pointer}
+button:hover:not(:disabled){border-color:var(--accent)}
+button:disabled{opacity:.4;cursor:default}
+button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
+.dots{display:flex;gap:6px;margin-left:auto}
+.dot{width:12px;height:12px;padding:0;border-radius:50%;background:var(--line);border:none}
+.dot.on{background:var(--accent)}
+#cap{min-height:7em;margin-top:8px}
+#cap .stepno{font-size:12px;color:var(--accent);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+#cap h2{font-size:17px;margin:0 0 2px}
+#cap p{margin:0}
+#cap b{color:var(--accent)}
+.src{font-size:12px;color:var(--muted);margin-top:8px}
+.src a{color:var(--accent)}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><h1>The central dogma and its exceptions</h1><p>What Crick actually claimed, and the transfers of information we have since found.</p></header>
+<div class="stage"><svg id="svg" viewBox="0 0 960 520" role="img" aria-label="Information transfer between DNA, RNA and protein"></svg></div>
+<div class="controls"><button id="prev">◀ Back</button><button id="play" class="primary">▶ Play</button><button id="next">Next ▶</button><button id="replay" title="Replay this step" aria-label="Replay this step">↻</button><div id="dots" class="dots"></div></div>
+<div id="cap" aria-live="polite"></div>
+<div class="src">Sources: Crick, <i>Nature</i> 227, 561 (1970) · Shi, Senissar, Leistner, Jers &amp; Mijakovic, <i>PNAS</i> 123(9) e2534387123 (2026), <a href="https://doi.org/10.1073/pnas.2534387123">10.1073/pnas.2534387123</a> · Deng, Lee, Armijo, Wang &amp; Gao, <i>Science</i> 392, eaed1656 (2026), <a href="https://doi.org/10.1126/science.aed1656">10.1126/science.aed1656</a></div>
+</div>
+<script>
+/* ---------- tiny animation engine (shared by all explainers) ---------- */
+const NS='http://www.w3.org/2000/svg',$=id=>document.getElementById(id);
+if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
+function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
+const REDUCED=matchMedia('(prefers-reduced-motion: reduce)').matches;
+let GEN=0;const ease=t=>t<.5?4*t*t*t:1-Math.pow(-2*t+2,3)/2;
+function tween(ms,fn,delay=0){const g=GEN;return new Promise(res=>{let s=null;function f(now){if(g!==GEN)return;if(s===null)s=now+delay;let t=REDUCED?1:(now-s)/ms;if(t<0)return requestAnimationFrame(f);t=Math.min(1,t);fn(ease(t),t);t<1?requestAnimationFrame(f):res(true)}requestAnimationFrame(f)})}
+const sleep=ms=>tween(ms,()=>{});
+function fade(n,ms=500,d=0){n.style.opacity=0;return tween(ms,t=>n.style.opacity=t,d)}
+function grow(p,ms=700,d=0){const L=p.getTotalLength(),m=p.getAttribute('marker-end');p.removeAttribute('marker-end');p.style.strokeDasharray=L;p.style.strokeDashoffset=L;return tween(ms,t=>p.style.strokeDashoffset=L*(1-t),d).then(ok=>{if(ok){p.style.strokeDasharray=p.dataset.dash||'';if(m)p.setAttribute('marker-end',m)}return ok})}
+function player(steps,draw,{dur=7000}={}){let i=0,playing=false,timer;const dots=$('dots'),play=$('play');
+ steps.forEach((s,k)=>{const d=document.createElement('button');d.className='dot';d.title=s.title;d.setAttribute('aria-label','Step '+(k+1)+': '+s.title);d.onclick=()=>{stop();go(k)};dots.appendChild(d)});
+ function go(k){i=Math.max(0,Math.min(steps.length-1,k));GEN++;clearTimeout(timer);const s=steps[i];
+  $('cap').innerHTML=`<div class="stepno">Step ${i+1} of ${steps.length}</div><h2>${s.title}</h2><p>${s.text}</p>`;
+  [...dots.children].forEach((d,j)=>d.classList.toggle('on',j===i));$('prev').disabled=i===0;$('next').disabled=i===steps.length-1;
+  draw(i,s);if(playing)timer=setTimeout(()=>i<steps.length-1?go(i+1):stop(),s.dur||dur)}
+ function stop(){playing=false;clearTimeout(timer);play.textContent='▶ Play'}
+ play.onclick=()=>{if(playing)return stop();playing=true;play.textContent='❚❚ Pause';go(i===steps.length-1?0:i)};
+ $('prev').onclick=()=>{stop();go(i-1)};$('next').onclick=()=>{stop();go(i+1)};$('replay').onclick=()=>go(i);
+ addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input,select,textarea'))return;if(e.key==='ArrowRight')$('next').click();if(e.key==='ArrowLeft')$('prev').click()});
+ go(0);return{go}}
+/* ---------------------------------------------------------------------- */
+
+const svg=$('svg'),IB='#0000CD';
+const N={
+ dna:{x:140,label:'DNA',sub:'genome'},
+ rna:{x:395,label:'RNA',sub:'transcriptome'},
+ pro:{x:650,label:'Protein',sub:'proteome'}};
+const W=170,H=84,TY=180,BY=TY+H,MY=TY+H/2;
+let box={};
+
+function defs(){const d=el('defs',{},svg);
+ for(const [id,c] of [['ag','#374151'],['ab',IB],['ar','#FF0000'],['al','#0000CD']]){
+  const m=el('marker',{id,viewBox:'0 0 10 10',refX:8.5,refY:5,markerWidth:7,markerHeight:7,orient:'auto-start-reverse'},d);
+  el('path',{d:'M0,0 L10,5 L0,10 z',fill:c},m)}}
+
+function node(k){const n=N[k],g=el('g',{},svg);box[k]=g;
+ el('rect',{x:n.x,y:TY,width:W,height:H,rx:12,fill:'#fff',stroke:'#9ca3af','stroke-width':1.5},g);
+ el('text',{x:n.x+W/2,y:TY+36,'text-anchor':'middle','font-weight':700,'font-size':19,text:n.label},g);
+ el('text',{x:n.x+W/2,y:TY+56,'text-anchor':'middle','font-size':12,fill:'#6b7280',text:n.sub},g);
+ const gy=TY+72,cxx=n.x+W/2;
+ if(k==='dna'){for(const s of [1,-1])el('path',{d:`M${cxx-34},${gy} q 11,${-6*s} 22,0 q 11,${6*s} 22,0 q 11,${-6*s} 22,0`,fill:'none',stroke:'#9ca3af','stroke-width':2},g)}
+ if(k==='rna'){el('path',{d:`M${cxx-34},${gy} q 11,-6 22,0 q 11,6 22,0 q 11,-6 22,0`,fill:'none',stroke:'#9ca3af','stroke-width':2},g)}
+ if(k==='pro'){for(let j=0;j<5;j++)el('circle',{cx:cxx-32+j*16,cy:gy+(j%2?4:-4),r:5,fill:'#d1d5db',stroke:'#9ca3af'},g)}
+ return g}
+
+function base(){svg.replaceChildren();defs();box={};['dna','rna','pro'].forEach(node)}
+function dim(op=.3){Object.values(box).forEach(b=>b.style.opacity=op)}
+function lit(...ks){Object.values(box).forEach(b=>b.style.opacity=.3);ks.forEach(k=>box[k].style.opacity=1)}
+
+// named transfers, drawn as explicit paths
+const R=W, L=k=>N[k].x, Rt=k=>N[k].x+W;
+const PATHS={
+ rep:   `M${L('dna')+40},${TY-4} C${L('dna')+40},${TY-62} ${Rt('dna')-40},${TY-62} ${Rt('dna')-40},${TY-4}`,
+ tx:    `M${Rt('dna')+4},${TY+26} L${L('rna')-8},${TY+26}`,
+ tl:    `M${Rt('rna')+4},${TY+26} L${L('pro')-8},${TY+26}`,
+ rt:    `M${L('rna')-4},${TY+62} L${Rt('dna')+8},${TY+62}`,
+ rdrp:  `M${L('rna')+40},${BY+4} C${L('rna')+40},${BY+58} ${Rt('rna')-40},${BY+58} ${Rt('rna')-40},${BY+4}`,
+ p2r:   `M${L('pro')-4},${TY+62} L${Rt('rna')+8},${TY+62}`,
+ p2d:   `M${L('pro')+40},${BY+4} C${L('pro')+20},${BY+86} ${L('dna')+60},${BY+86} ${L('dna')+50},${BY+4}`,
+ p2p:   `M${L('pro')+40},${TY-4} C${L('pro')+40},${TY-62} ${Rt('pro')-40},${TY-62} ${Rt('pro')-40},${TY-4}`};
+
+function tr(k,{col='#374151',dash='',mk='ag',w=2.4}={}){
+ const p=el('path',{d:PATHS[k],fill:'none',stroke:col,'stroke-width':w,'marker-end':`url(#${mk})`},svg);
+ if(dash){p.dataset.dash=dash;p.style.strokeDasharray=dash}
+ return p}
+function lab(x,y,t,{col='#374151',anchor='middle',size=12,weight=600,italic=false}={}){
+ return el('text',{x,y,'text-anchor':anchor,'font-size':size,'font-weight':weight,'font-style':italic?'italic':'normal',fill:col,text:t},svg)}
+function cross(x,y){const g=el('g',{},svg);
+ el('circle',{cx:x,cy:y,r:11,fill:'#fff',stroke:'#FF0000','stroke-width':2},g);
+ el('path',{d:`M${x-5},${y-5} L${x+5},${y+5} M${x+5},${y-5} L${x-5},${y+5}`,stroke:'#FF0000','stroke-width':2.2},g);return g}
+
+// a row of captioned boxes for the two 2026 papers
+function flow(items,{y=350,h=110,col=IB}={}){
+ const n=items.length,gap=18,w=(920-gap*(n-1))/n,out=[];
+ items.forEach((it,j)=>{const x=20+j*(w+gap),g=el('g',{},svg);out.push(g);
+  el('rect',{x,y,width:w,height:h,rx:10,fill:'#fff',stroke:col,'stroke-opacity':.55},g);
+  el('rect',{x,y,width:w,height:4,rx:2,fill:col},g);
+  el('text',{x:x+w/2,y:y+24,'text-anchor':'middle','font-size':10.5,'font-weight':700,fill:col,text:it[0]},g);
+  it.slice(1).forEach((ln,q)=>el('text',{x:x+w/2,y:y+42+q*15,'text-anchor':'middle','font-size':11.5,text:ln},g));
+  if(j<n-1)el('path',{d:`M${x+w+2},${y+h/2} L${x+w+gap-4},${y+h/2}`,fill:'none',stroke:col,'stroke-width':2,'marker-end':'url(#ab)'},svg);});
+ return out}
+
+async function seq(arr){for(const f of arr){if(!await f())return false}return true}
+
+const steps=[
+{title:'The textbook central dogma',
+ text:'DNA is <b>replicated</b> when a cell divides, <b>transcribed</b> into RNA, and the RNA is <b>translated</b> into protein. This is the flow of sequence information that almost every gene in your body follows, and it is the reason the genome works as a causal anchor for the other omics layers.',
+ async run(){base();Object.values(box).forEach(b=>b.style.opacity=0);
+  await fade(box.dna,450);
+  const r=tr('rep');if(!await grow(r,600))return;fade(lab((L('dna')+Rt('dna'))/2,TY-70,'replication (DNA polymerase)'),300);
+  const a=tr('tx');if(!await grow(a,500))return;fade(lab((Rt('dna')+L('rna'))/2,TY+16,'transcription',{col:IB}),250);
+  await fade(box.rna,450);
+  const b=tr('tl');if(!await grow(b,500))return;fade(lab((Rt('rna')+L('pro'))/2,TY+16,'translation',{col:IB}),250);
+  await fade(box.pro,450)}},
+
+{title:'What Crick actually claimed',
+ text:'Crick\'s 1970 statement was narrower than the slogan suggests. He allowed three <b>general</b> transfers (DNA→DNA, DNA→RNA, RNA→protein) and three <b>special</b> ones he expected to exist only in some systems (RNA→DNA, RNA→RNA, DNA→protein directly). What he called <b>forbidden</b> was information going back out of protein: protein→RNA, protein→DNA, protein→protein.',
+ async run(){base();
+  tr('rep');tr('tx');tr('tl');
+  lab((L('dna')+Rt('dna'))/2,TY-70,'general transfers: these three run in every cell');
+  const sp=[tr('rt',{col:'#0000CD',dash:'6 4',mk:'al'}),tr('rdrp',{col:'#0000CD',dash:'6 4',mk:'al'})];
+  await sleep(200);
+  fade(lab((L('rna')+Rt('dna'))/2,TY+80,'special: RNA → DNA',{col:'#0000CD'}),300);
+  fade(lab((L('rna')+Rt('rna'))/2,BY+76,'special: RNA → RNA',{col:'#0000CD'}),300);
+  const f=[tr('p2r',{col:'#FF0000',dash:'5 4',mk:'ar',w:2}),tr('p2p',{col:'#FF0000',dash:'5 4',mk:'ar',w:2}),tr('p2d',{col:'#FF0000',dash:'5 4',mk:'ar',w:2})];
+  await sleep(300);
+  for(const [x,y] of [[(L('pro')+Rt('rna'))/2+4,TY+62],[(L('pro')+Rt('pro'))/2,TY-58],[436,BY+66]]){if(!await fade(cross(x,y),350))return}
+  fade(lab(480,492,'“once information has passed into protein it cannot get out again” — Crick, 1970',{col:'#FF0000',size:12.5,italic:true}),400)}},
+
+{title:'Exception 1: reverse transcription (RNA → DNA)',
+ text:'Reverse transcriptase copies RNA back into DNA. <b>Retroviruses</b> such as HIV do it to integrate into the host genome; <b>retrotransposons</b> such as LINE-1 have copied themselves into roughly a third of our genome; <b>telomerase</b> is a reverse transcriptase that extends chromosome ends. It is also the workhorse of the lab: every RNA-Seq library and RT-qPCR assay starts by making <b>cDNA</b> from RNA.',
+ async run(){base();lit('dna','rna');
+  tr('rep');tr('tx');tr('tl');
+  const p=tr('rt',{col:IB,mk:'ab',w:3.2});if(!await grow(p,700))return;
+  fade(lab((L('rna')+Rt('dna'))/2,TY+100,'reverse transcription',{col:IB,size:13.5}),300);
+  const items=[['IN VIRUSES','HIV and other retroviruses','copy their RNA genome into','DNA and integrate it'],
+   ['IN OUR OWN GENOME','LINE-1 retrotransposons','copy themselves back in;','telomerase extends telomeres'],
+   ['IN THE LAB','RNA → cDNA is step one of','RNA-Seq, RT-qPCR and','single-cell protocols']];
+  const gs=flow(items,{y:340,h:104,col:IB});
+  for(const g of gs){if(!await fade(g,380))return}}},
+
+{title:'Exception 2: RNA → RNA',
+ text:'Many viruses never use DNA at all. An <b>RNA-dependent RNA polymerase</b> copies RNA straight from RNA, which is how SARS-CoV-2, influenza and poliovirus replicate. This is also why these viruses mutate fast and why their sequencing pipelines differ from ours: there is no DNA stage to read.',
+ async run(){base();lit('rna');
+  tr('rep');tr('tx');tr('tl');tr('rt',{col:'#9ca3af',dash:'6 4',mk:'ag',w:2});
+  const p=tr('rdrp',{col:IB,mk:'ab',w:3.2});if(!await grow(p,700))return;
+  fade(lab((L('rna')+Rt('rna'))/2,BY+76,'RNA-dependent RNA polymerase',{col:IB,size:13.5}),300);
+  const gs=flow([['RNA VIRUSES','SARS-CoV-2, influenza,','poliovirus, hepatitis C:','genome is RNA throughout'],
+   ['CONSEQUENCE','no proofreading DNA stage →','high mutation rate →','fast antigenic change'],
+   ['ALSO IN US','RNA is copied and amplified','by RNA-guided processes,','e.g. in RNA interference']],{y:360,h:96,col:IB});
+  for(const g of gs){if(!await fade(g,380))return}}},
+
+{title:'Peptides → DNA, step by step (Shi et al., 2026)',
+ text:'This paper asks whether the <b>reverse translation</b> Crick forbade could be catalysed at all, and finds that every individual step can be. A processive aminopeptidase chews a peptide down one residue at a time; an <b>aptazyme</b> that binds that specific amino acid self-cleaves and releases the matching codon triplet; a ligase strings the triplets into a long RNA; reverse transcriptase and PCR turn it into double-stranded DNA. Sequencing confirmed poly(CAG) from glutamine and poly(CGG) from arginine.',
+ async run(){base();dim(.3);box.pro.style.opacity=1;box.rna.style.opacity=1;box.dna.style.opacity=1;
+  tr('rep');tr('tx');tr('tl');
+  const a=tr('p2r',{col:IB,mk:'ab',w:3});if(!await grow(a,550))return;
+  const b=tr('rt',{col:IB,mk:'ab',w:3});if(!await grow(b,550))return;
+  fade(lab(480,TY+104,'protein → RNA → DNA, in a test tube',{col:IB,size:13}),250);
+  const gs=flow([['1 · CLEAVAGE I','Processive aminopeptidase','YsdC releases one amino','acid at a time from the','peptide, e.g. (RRRQ)₃'],
+   ['2 · CLEAVAGE II','An aptazyme binds that','amino acid, changes shape,','self-cleaves and releases','its codon: R→CGG, Q→CAG'],
+   ['3 · LIGATION','T4 RNA ligase 1 joins the','5′-phosphorylated codon','triplets into one long RNA','(DNA linkers as anchors)'],
+   ['4 · RT + PCR','Reverse transcriptase makes','an RNA–DNA hybrid; PCR','gives double-stranded DNA,','then Sanger sequencing']],{y:330,h:126,col:IB});
+  for(const g of gs){if(!await fade(g,340))return}
+  fade(lab(480,500,'Caveat from the authors: each step was catalysed separately with modern enzymes. The system is not processive, and the result proves no theory of code evolution.',{col:'#FF4500',size:11.5,weight:500,italic:true}),400)}},
+
+{title:'Protein-templated DNA synthesis (Deng et al., 2026)',
+ text:'The bacterial <b>DRT3</b> anti-phage system uses two reverse transcriptases and a non-coding RNA. <b>Drt3a</b> copies a conserved ACACAC motif in that ncRNA into a poly(GT) DNA strand, which is ordinary reverse transcription. <b>Drt3b</b> then makes the complementary poly(AC) strand with <b>no nucleic-acid template at all</b>: the repeat comes from the protein itself. The product is repetitive double-stranded (GT/AC)ₙ DNA, and it is part of how the cell defends itself against phage.',
+ async run(){base();dim(.3);box.pro.style.opacity=1;box.dna.style.opacity=1;
+  tr('rep');tr('tx');tr('tl');
+  const p=tr('p2d',{col:IB,mk:'ab',w:3.2});if(!await grow(p,800))return;
+  fade(lab(480,BY+78,'protein as the template for a DNA sequence',{col:IB,size:13}),250);
+  const gs=flow([['THE PARTS','Drt3a + Drt3b (two reverse','transcriptases) and a','structured non-coding RNA'],
+   ['STRAND 1 · TEMPLATED','Drt3a reads the ncRNA’s','ACACAC motif and writes','a poly(GT) DNA strand'],
+   ['STRAND 2 · PROTEIN-MADE','Drt3b writes the poly(AC)','complement with no nucleic-','acid template at all'],
+   ['THE PRODUCT','Repetitive double-stranded','(GT/AC)ₙ DNA, which acts','in anti-phage defence']],{y:366,h:96,col:IB});
+  for(const g of gs){if(!await fade(g,340))return}}},
+
+{title:'The updated map',
+ text:'Nothing here overturns the dogma for everyday genomics: in your samples, sequence information still runs DNA→RNA→protein, which is why RNA-Seq is a proxy for protein and why the genome is the stable anchor. But the arrows are no longer one-way. <b>Solid</b> = in every cell; <b>blue</b> = well-established exceptions; <b>dashed blue</b> = the 2026 results, one demonstrated step by step <i>in vitro</i>, the other operating in a living bacterium.',
+ async run(){base();
+  tr('rep');tr('tx');tr('tl');
+  tr('rt',{col:IB,mk:'ab',w:3});tr('rdrp',{col:IB,mk:'ab',w:3});
+  tr('p2r',{col:IB,dash:'7 4',mk:'ab',w:2.6});tr('p2d',{col:IB,dash:'7 4',mk:'ab',w:2.6});
+  tr('p2p',{col:'#FF0000',dash:'5 4',mk:'ar',w:2});
+  await sleep(150);
+  fade(cross((L('pro')+Rt('pro'))/2,TY-58),300);
+  fade(lab((L('dna')+Rt('dna'))/2,TY-70,'replication'),200);
+  fade(lab((Rt('dna')+L('rna'))/2,TY+16,'transcription'),200);
+  fade(lab((Rt('rna')+L('pro'))/2,TY+16,'translation'),200);
+  fade(lab((L('rna')+Rt('dna'))/2,TY+80,'reverse transcription',{col:IB}),200);
+  fade(lab((L('rna')+Rt('rna'))/2,BY+34,'RNA → RNA',{col:IB,size:11}),200);
+  fade(lab((L('pro')+Rt('rna'))/2+6,TY+100,'Shi 2026 (in vitro)',{col:IB}),200);
+  fade(lab(480,BY+94,'Deng 2026: protein-templated DNA in bacteria',{col:IB}),200);
+  fade(lab((L('pro')+Rt('pro'))/2,TY-78,'protein → protein: still no mechanism known',{col:'#FF0000',size:11.5,weight:500}),200);
+  const gs=flow([['IN EVERY CELL','DNA → DNA','DNA → RNA','RNA → protein'],
+   ['WELL ESTABLISHED','RNA → DNA (retroviruses,','LINE-1, telomerase, cDNA)','RNA → RNA (RNA viruses)'],
+   ['NEW IN 2026','Protein → RNA → DNA, each','step catalysed in vitro;','protein-templated DNA in DRT3'],
+   ['WHY IT MATTERS TO US','Our pipelines assume the','one-way flow: cDNA, isoform','and expression analysis all rest on it']],{y:366,h:96,col:IB});
+  for(const g of gs){if(!await fade(g,330))return}}},
+];
+player(steps,(i,s)=>s.run(),{dur:9000});
+</script>
+</body>
+</html>

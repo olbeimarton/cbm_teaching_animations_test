@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Genomic coordinates: 1-based (GTF) vs 0-based (BED)</title>
 <style>
-:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#f8fafc;--accent:#4f46e5;--gtf:#0e7490;--bed:#7c3aed;--bad:#dc2626}
+:root{--bg:#fff;--ink:#1f2937;--muted:#6b7280;--line:#e5e7eb;--panel:#F5F5F5;--accent:#0000CD;--gtf:#000080;--bed:#7B68EE;--bad:#FF0000}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
 .wrap{max-width:980px;margin:0 auto;padding:12px 14px}
@@ -27,7 +27,7 @@ output{font-family:ui-monospace,Menlo,monospace;font-weight:700;color:var(--acce
 .card.gtf{border-top:4px solid var(--gtf)}.card.bed{border-top:4px solid var(--bed)}
 .card pre{margin:6px 0;background:var(--panel);padding:6px 8px;border-radius:6px;font-size:14px;overflow-x:auto}
 .card small{color:var(--muted);display:block;line-height:1.35}
-.bug{margin-top:10px;padding:8px 12px;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;font-size:14px;display:none}
+.bug{margin-top:10px;padding:8px 12px;border-radius:10px;background:#fff0f0;border:1px solid #ffcccc;font-size:14px;display:none}
 .bug.on{display:block}
 </style>
 </head>
@@ -52,29 +52,29 @@ const $=id=>document.getElementById(id),NS='http://www.w3.org/2000/svg';
 if(new URLSearchParams(location.search).has('embed'))document.body.classList.add('embed');
 function el(t,a={},p){const e=document.createElementNS(NS,t);for(const k in a){k==='text'?e.textContent=a[k]:e.setAttribute(k,a[k])}if(p)p.appendChild(e);return e}
 const SEQ='ACGTTGCAAGCTGA',N=SEQ.length,CW=56,X0=88,Y=130;
-const BC={A:'#16a34a',C:'#2563eb',G:'#d97706',T:'#dc2626'};
+const BC={A:'#006400',C:'#0000CD',G:'#FF4500',T:'#FF0000'};
 function draw(){let s=+$('s').value,e=+$('e').value;if(e<s){[s,e]=[e,s]}
  const svg=$('svg');svg.replaceChildren();const bug=$('bugT').checked;
  el('text',{x:X0-12,y:Y+8,'text-anchor':'end','font-size':14,'font-weight':700,text:'chr1'},svg);
  // selection
- el('rect',{x:X0+(s-1)*CW,y:Y-26,width:(e-s+1)*CW,height:52,rx:8,fill:'#fde68a','fill-opacity':.8,stroke:'#f59e0b','stroke-width':2},svg);
- if(bug)el('rect',{x:X0+s*CW,y:Y-30,width:(e-s)*CW,height:60,rx:8,fill:'none',stroke:'#dc2626','stroke-width':3,'stroke-dasharray':'6 4'},svg);
+ el('rect',{x:X0+(s-1)*CW,y:Y-26,width:(e-s+1)*CW,height:52,rx:8,fill:'#ffd0b8','fill-opacity':.8,stroke:'#FF4500','stroke-width':2},svg);
+ if(bug)el('rect',{x:X0+s*CW,y:Y-30,width:(e-s)*CW,height:60,rx:8,fill:'none',stroke:'#FF0000','stroke-width':3,'stroke-dasharray':'6 4'},svg);
  for(let k=0;k<N;k++){const x=X0+k*CW;el('rect',{x:x+3,y:Y-20,width:CW-6,height:40,rx:6,fill:'#fff',stroke:'#e5e7eb'},svg);
   el('text',{x:x+CW/2,y:Y+8,'text-anchor':'middle','font-size':22,'font-weight':800,class:'mono',fill:BC[SEQ[k]],text:SEQ[k]},svg)}
  // 1-based ruler (centred on bases)
- el('text',{x:X0-12,y:Y-56,'text-anchor':'end','font-size':12,'font-weight':700,fill:'#0e7490',text:'1-based'},svg);
- for(let k=0;k<N;k++){const x=X0+k*CW+CW/2,on=k+1>=s&&k+1<=e;el('line',{x1:x,y1:Y-40,x2:x,y2:Y-28,stroke:'#0e7490'},svg);
-  el('text',{x,y:Y-48,'text-anchor':'middle','font-size':15,'font-weight':on?800:500,fill:on?'#0e7490':'#94a3b8',text:k+1},svg)}
+ el('text',{x:X0-12,y:Y-56,'text-anchor':'end','font-size':12,'font-weight':700,fill:'#000080',text:'1-based'},svg);
+ for(let k=0;k<N;k++){const x=X0+k*CW+CW/2,on=k+1>=s&&k+1<=e;el('line',{x1:x,y1:Y-40,x2:x,y2:Y-28,stroke:'#000080'},svg);
+  el('text',{x,y:Y-48,'text-anchor':'middle','font-size':15,'font-weight':on?800:500,fill:on?'#000080':'#94a3b8',text:k+1},svg)}
  // 0-based ruler (at boundaries)
- el('text',{x:X0-12,y:Y+72,'text-anchor':'end','font-size':12,'font-weight':700,fill:'#7c3aed',text:'0-based'},svg);
- for(let k=0;k<=N;k++){const x=X0+k*CW,on=k===s-1||k===e;el('line',{x1:x,y1:Y+28,x2:x,y2:Y+50,stroke:'#7c3aed','stroke-width':on?3:1},svg);
-  el('text',{x,y:Y+68,'text-anchor':'middle','font-size':15,'font-weight':on?800:500,fill:on?'#7c3aed':'#94a3b8',text:k},svg)}
+ el('text',{x:X0-12,y:Y+72,'text-anchor':'end','font-size':12,'font-weight':700,fill:'#7B68EE',text:'0-based'},svg);
+ for(let k=0;k<=N;k++){const x=X0+k*CW,on=k===s-1||k===e;el('line',{x1:x,y1:Y+28,x2:x,y2:Y+50,stroke:'#7B68EE','stroke-width':on?3:1},svg);
+  el('text',{x,y:Y+68,'text-anchor':'middle','font-size':15,'font-weight':on?800:500,fill:on?'#7B68EE':'#94a3b8',text:k},svg)}
  // annotations
  const gx1=X0+(s-1)*CW+CW/2,gx2=X0+(e-1)*CW+CW/2;
- el('text',{x:(gx1+gx2)/2,y:Y-78,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#0e7490',text:`GTF: start ${s}, end ${e} (both included)`},svg);
+ el('text',{x:(gx1+gx2)/2,y:Y-78,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#000080',text:`GTF: start ${s}, end ${e} (both included)`},svg);
  const bx1=X0+(s-1)*CW,bx2=X0+e*CW;
- el('path',{d:`M${bx1},${Y+80} L${bx1},${Y+90} L${bx2},${Y+90} L${bx2},${Y+80}`,fill:'none',stroke:'#7c3aed','stroke-width':2},svg);
- el('text',{x:(bx1+bx2)/2,y:Y+110,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#7c3aed',text:`BED: start ${s-1}, end ${e} (end excluded)`},svg);
+ el('path',{d:`M${bx1},${Y+80} L${bx1},${Y+90} L${bx2},${Y+90} L${bx2},${Y+80}`,fill:'none',stroke:'#7B68EE','stroke-width':2},svg);
+ el('text',{x:(bx1+bx2)/2,y:Y+110,'text-anchor':'middle','font-size':13,'font-weight':700,fill:'#7B68EE',text:`BED: start ${s-1}, end ${e} (end excluded)`},svg);
  const seq=SEQ.slice(s-1,e);
  $('gtf').textContent=`chr1  .  exon  ${s}  ${e}  .  +  .  gene_id "X";\n# R:      substr(seq, ${s}, ${e})  → "${seq}"\n# length: ${e} − ${s} + 1 = ${e-s+1}`;
  $('bed').textContent=`chr1  ${s-1}  ${e}\n# Python: seq[${s-1}:${e}]  → "${seq}"\n# length: ${e} − ${s-1} = ${e-s+1}`;
